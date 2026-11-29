@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ActiveBadge } from '../../shared/components/ActiveBadge'
+import { ActiveStatusFilter } from '../../shared/components/ActiveStatusFilter'
+import type { ActiveStatus } from '../../shared/utils/activeStatus'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../../shared/components/DataTable'
 import { EditableCell } from '../../shared/components/EditableCell'
 import { FilterField } from '../../shared/components/FilterField'
 import { FilterSelect } from '../../shared/components/FilterSelect'
+import { LoanBadge } from '../../shared/components/LoanBadge'
+import { ServiceShoeBadge } from '../../shared/components/ServiceShoeBadge'
 import { PageHeader, PrimaryLinkButton } from '../../shared/components/PageHeader'
 import { SearchInput } from '../../shared/components/SearchInput'
 import { useToast } from '../../shared/components/ToastProvider'
@@ -24,6 +28,7 @@ import {
   deleteArticles,
   setArticleActive,
   setArticlesActive,
+  setArticlesServiceShoe,
   syncAllArticlesToMatrix,
   updateArticleDeductibleAmount,
   updateArticleField,
@@ -36,7 +41,7 @@ type PendingDelete = { kind: 'single'; article: Article } | { kind: 'bulk'; ids:
 const NO_PICKUP_LOCATION = '__none__'
 
 export function ArticleListPage() {
-  const [statusFilter, setStatusFilter] = useState<'active' | 'inactive' | 'all'>('active')
+  const [statusFilter, setStatusFilter] = useState<ActiveStatus>('active')
   const [search, setSearch] = useState('')
   const [pickupLocationFilter, setPickupLocationFilter] = useState('')
   const [deductibleFilter, setDeductibleFilter] = useState('')
@@ -46,7 +51,7 @@ export function ArticleListPage() {
   const [assigningPickupLocation, setAssigningPickupLocation] = useState(false)
   const [assigningDeductible, setAssigningDeductible] = useState(false)
   const { showToast } = useToast()
-  const { data: articles, loading } = useArticles(statusFilter !== 'active')
+  const { data: articles, loading } = useArticles(statusFilter)
   const { data: pickupLocations } = usePickupLocations(false)
 
   const sizeOptions = Array.from(new Set(articles.map((a) => a.size).filter(Boolean))).sort()
@@ -62,35 +67,33 @@ export function ArticleListPage() {
     )
     .filter((a) => (deductibleFilter === 'yes' ? a.hasDeductible : deductibleFilter === 'no' ? !a.hasDeductible : true))
     .filter((a) => (sizeFilter ? a.size === sizeFilter : true))
-    .filter((a) => (statusFilter === 'inactive' ? !a.active : true))
   const selection = useRowSelection(filtered)
 
-  // Most articles track neither inventory nor a deductible, and the "Aktiv" badge says nothing while only
-  // active articles are listed — hide such columns instead of filling the table with dashes.
-  const hiddenColumns = new Set<string>()
-  if (!filtered.some((a) => a.trackInventory)) hiddenColumns.add('inventory')
-  if (!filtered.some((a) => a.hasDeductible)) hiddenColumns.add('deductible')
-  if (statusFilter === 'active') hiddenColumns.add('status')
+  // Most articles track neither inventory nor a deductible, and the status badge says nothing while only one
+  // status is listed — hide such columns instead of filling the table with dashes. Decided on the full
+  // (status-scoped) list, not the search result, so columns don't jump while typing.
+  const hideInventory = !articles.some((a) => a.trackInventory)
+  const hideDeductible = !articles.some((a) => a.hasDeductible)
+  const hideStatus = statusFilter !== 'all'
 
-  const allColumns: DataTableColumn<Article>[] = [
+  const columns: DataTableColumn<Article>[] = [
     selection.column,
     {
       key: 'articleName',
       header: 'Artikelbezeichnung',
       render: (a) => (
-        <span className="inline-flex items-center gap-2">
-          <EditableCell
-            value={a.articleName}
-            onCommit={(v) => {
-              if (v) void updateArticleField(a.id, 'articleName', v)
-            }}
-          />
-          {a.isLoanArticle ? (
-            <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
-              Leihgabe
-            </span>
-          ) : null}
-        </span>
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <EditableCell
+              value={a.articleName}
+              onCommit={(v) => {
+                if (v) void updateArticleField(a.id, 'articleName', v)
+              }}
+            />
+          </div>
+          {a.isLoanArticle ? <LoanBadge /> : null}
+          {a.isServiceShoe ? <ServiceShoeBadge /> : null}
+        </div>
       ),
     },
     {
@@ -132,6 +135,7 @@ export function ArticleListPage() {
     {
       key: 'inventory',
       header: 'Bestand',
+      hidden: hideInventory,
       render: (a) =>
         a.trackInventory ? (
           <EditableCell
@@ -150,6 +154,7 @@ export function ArticleListPage() {
     {
       key: 'deductible',
       header: 'Selbstbehalt',
+      hidden: hideDeductible,
       render: (a) =>
         a.hasDeductible ? (
           <span className="inline-flex items-center gap-1">
@@ -169,7 +174,12 @@ export function ArticleListPage() {
           <span className="text-black/35">–</span>
         ),
     },
-    { key: 'status', header: 'Status', render: (a) => <ActiveBadge active={a.active} /> },
+    {
+      key: 'status',
+      header: 'Status',
+      hidden: hideStatus,
+      render: (a) => <ActiveBadge active={a.active} />,
+    },
     {
       key: 'actions',
       header: '',
@@ -202,7 +212,6 @@ export function ArticleListPage() {
       ),
     },
   ]
-  const columns = allColumns.filter((c) => !hiddenColumns.has(c.key))
 
   return (
     <div className="px-4 pt-[4.5rem] pb-10 lg:px-11 lg:pt-9 lg:pb-15">
@@ -232,7 +241,10 @@ export function ArticleListPage() {
               onClick={async () => {
                 const { synced, matrixFull, noTemplate } = await syncAllArticlesToMatrix()
                 if (noTemplate) {
-                  showToast('Keine Vorlage/Matrix-Tabelle konfiguriert. Siehe Einstellungen → Bestellformular.', 'error')
+                  showToast(
+                    'Keine Vorlage/Matrix-Tabelle konfiguriert. Siehe Einstellungen → Bestellformular.',
+                    'error',
+                  )
                 } else {
                   showToast(
                     `${synced} Artikel im Bestellformular ergänzt/aktualisiert.` +
@@ -280,15 +292,7 @@ export function ArticleListPage() {
             </option>
           ))}
         </FilterSelect>
-        <FilterSelect
-          label="Status"
-          value={statusFilter}
-          onChange={(v) => setStatusFilter(v as 'active' | 'inactive' | 'all')}
-        >
-          <option value="active">Aktiv</option>
-          <option value="inactive">Inaktiv</option>
-          <option value="all">Alle</option>
-        </FilterSelect>
+        <ActiveStatusFilter value={statusFilter} onChange={setStatusFilter} />
         <FilterField label="Suche">
           <SearchInput value={search} onChange={setSearch} placeholder="Bezeichnung oder Nummer…" />
         </FilterField>
@@ -315,27 +319,60 @@ export function ArticleListPage() {
               type="button"
               onClick={() => {
                 const ids = Array.from(selection.selectedIds)
-                void setArticlesActive(ids, true).then(() => showToast(`${ids.length} Artikel aktiviert.`, 'success'))
+                void setArticlesServiceShoe(ids, true).then(() =>
+                  showToast(`${ids.length} Artikel als Dienstschuh markiert.`, 'success'),
+                )
               }}
               className="rounded-lg border border-black/[0.12] px-3.5 py-1.5 text-[13px] font-bold text-gray-900"
             >
-              {selection.selectedCount} ausgewählt: Aktivieren
+              {selection.selectedCount} ausgewählt: Als Dienstschuh markieren
             </button>
             <button
               type="button"
               onClick={() => {
                 const ids = Array.from(selection.selectedIds)
-                void setArticlesActive(ids, false).then(() =>
-                  showToast(`${ids.length} Artikel deaktiviert.`, 'success'),
+                void setArticlesServiceShoe(ids, false).then(() =>
+                  showToast(`${ids.length} Artikel: Dienstschuh-Markierung entfernt.`, 'success'),
                 )
               }}
               className="rounded-lg border border-black/[0.12] px-3.5 py-1.5 text-[13px] font-bold text-gray-900"
             >
-              {selection.selectedCount} ausgewählt: Deaktivieren
+              {selection.selectedCount} ausgewählt: Dienstschuh-Markierung entfernen
             </button>
+            {statusFilter !== 'active' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const ids = Array.from(selection.selectedIds)
+                  void setArticlesActive(ids, true).then(() => showToast(`${ids.length} Artikel aktiviert.`, 'success'))
+                }}
+                className="rounded-lg border border-black/[0.12] px-3.5 py-1.5 text-[13px] font-bold text-gray-900"
+              >
+                {selection.selectedCount} ausgewählt: Aktivieren
+              </button>
+            )}
+            {statusFilter !== 'inactive' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const ids = Array.from(selection.selectedIds)
+                  void setArticlesActive(ids, false).then(() =>
+                    showToast(`${ids.length} Artikel deaktiviert.`, 'success'),
+                  )
+                }}
+                className="rounded-lg border border-black/[0.12] px-3.5 py-1.5 text-[13px] font-bold text-gray-900"
+              >
+                {selection.selectedCount} ausgewählt: Deaktivieren
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setPendingDelete({ kind: 'bulk', ids: Array.from(selection.selectedIds) })}
+              onClick={() =>
+                setPendingDelete({
+                  kind: 'bulk',
+                  ids: Array.from(selection.selectedIds),
+                })
+              }
               className="rounded-lg border border-red-300 px-3.5 py-1.5 text-[13px] font-bold text-red-600"
             >
               {selection.selectedCount} ausgewählt löschen

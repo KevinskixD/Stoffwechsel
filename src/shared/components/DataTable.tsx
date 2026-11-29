@@ -7,6 +7,8 @@ export interface DataTableColumn<T> {
   render: (row: T) => ReactNode
   sortable?: boolean
   align?: 'left' | 'center' | 'right'
+  /** Column is omitted from the table entirely. */
+  hidden?: boolean
 }
 
 function alignClass(align: DataTableColumn<unknown>['align']): string {
@@ -44,7 +46,7 @@ interface DataTableProps<T> {
 }
 
 export function DataTable<T>({
-  columns,
+  columns: allColumns,
   rows,
   rowKey,
   sortKey,
@@ -56,6 +58,7 @@ export function DataTable<T>({
   onRowClick,
   isRowSelected,
 }: DataTableProps<T>) {
+  const columns = allColumns.filter((col) => !col.hidden)
   return (
     <div className="overflow-x-auto rounded-xl border border-black/[0.08] bg-surface">
       <table className="min-w-full text-sm">

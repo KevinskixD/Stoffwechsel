@@ -13,6 +13,23 @@ export function todayISO(): string {
   return `${now.getFullYear()}-${month}-${day}`
 }
 
+/**
+ * Adds whole years to a `YYYY-MM-DD` string. Feb 29 clamps to Feb 28 in non-leap target years
+ * (rather than rolling over to Mar 1). Returns the input unchanged if it isn't a valid ISO date.
+ */
+export function addYearsISO(isoDate: string, years: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate)
+  if (!match) return isoDate
+  const year = Number(match[1]) + years
+  const month = match[2]
+  let day = Number(match[3])
+  if (month === '02' && day === 29) {
+    const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+    if (!isLeap) day = 28
+  }
+  return `${String(year).padStart(4, '0')}-${month}-${String(day).padStart(2, '0')}`
+}
+
 /** Formats a JS Date as German `dd.mm.yyyy, HH:MM` — used for log/history timestamps. */
 export function formatDateTimeDe(date: Date): string {
   const day = String(date.getDate()).padStart(2, '0')

@@ -19,6 +19,26 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '0.1.14',
+    date: '2026-11-29',
+    changes: [
+      { type: 'neu', text: 'Dienstschuhe: Artikel können als „Dienstschuh“ markiert werden (Artikelformular oder Sammelaktion in der Artikelliste).' },
+      { type: 'neu', text: 'Mitarbeiterliste: Neue Spalten „Letzte Dienstschuhe“ und „Nächster Anspruch ab“ (Bestelldatum + 4 Jahre) mit Filter „Anspruch besteht / Gesperrt / Noch nie bestellt“.' },
+      { type: 'neu', text: 'Bestellformular: Warnung, wenn für einen Mitarbeiter noch kein neuer Dienstschuh-Anspruch besteht (Bestellung bleibt trotzdem möglich).' },
+      { type: 'hinweis', text: 'Dienstschuhe: Bestehende Schuhartikel einmalig über „Als Dienstschuh markieren“ kennzeichnen. Umtausch-Bestellungen starten den Anspruch nicht neu.' },
+    ],
+  },
+  {
+    version: '0.1.13',
+    date: '2026-11-12',
+    changes: [
+      { type: 'fix', text: 'Artikelliste: Die Auswahl enthält nur noch sichtbare Zeilen – ausgeblendete Artikel werden von Sammelaktionen nicht mehr miterfasst.' },
+      { type: 'fix', text: 'Artikelliste: Die Spalten Bestand und Selbstbehalt springen beim Suchen nicht mehr ein und aus; das Bearbeitungsfeld der Bezeichnung nutzt wieder die volle Breite.' },
+      { type: 'verbessert', text: 'Artikelliste: Die Status-Spalte erscheint nur noch bei „Alle“; „Aktivieren“/„Deaktivieren“ werden nur angeboten, wenn sie etwas bewirken.' },
+      { type: 'verbessert', text: 'Mitarbeiterliste: Status-Filter (Aktiv/Inaktiv/Alle) wie in der Artikelliste statt Checkbox.' },
+    ],
+  },
+  {
     version: '0.1.12',
     date: '2026-11-07',
     changes: [

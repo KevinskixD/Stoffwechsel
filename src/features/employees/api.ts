@@ -1,3 +1,4 @@
+import { toActiveStatus, type ActiveStatus } from '../../shared/utils/activeStatus'
 import {
   addDoc,
   collection,
@@ -23,11 +24,12 @@ const employeesCollection = collection(db, 'employees')
 
 const BATCH_SIZE = 500
 
-export function employeesQuery(includeInactive: boolean) {
+export function employeesQuery(status: boolean | ActiveStatus) {
   const converted = employeesCollection.withConverter(employeeConverter)
-  return includeInactive
-    ? query(converted, orderBy('lastName'))
-    : query(converted, where('active', '==', true), orderBy('lastName'))
+  const resolved = toActiveStatus(status)
+  if (resolved === 'all') return query(converted, orderBy('lastName'))
+  // Both branches use the (active, lastName) composite index.
+  return query(converted, where('active', '==', resolved === 'active'), orderBy('lastName'))
 }
 
 export async function getEmployee(id: string): Promise<Employee | null> {

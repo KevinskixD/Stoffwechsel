@@ -1,14 +1,18 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ActiveBadge } from '../../shared/components/ActiveBadge'
-import { ActiveToggleFilter } from '../../shared/components/ActiveToggleFilter'
+import { ActiveStatusFilter } from '../../shared/components/ActiveStatusFilter'
+import type { ActiveStatus } from '../../shared/utils/activeStatus'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../../shared/components/DataTable'
 import { EditableCell } from '../../shared/components/EditableCell'
+import { FilterSelect } from '../../shared/components/FilterSelect'
 import { PageHeader, PrimaryLinkButton } from '../../shared/components/PageHeader'
 import { SearchInput } from '../../shared/components/SearchInput'
+import { ShoeEntitlementBadge } from '../../shared/components/ShoeEntitlementBadge'
 import { useToast } from '../../shared/components/ToastProvider'
 import { useRowSelection } from '../../shared/hooks/useRowSelection'
+import { formatDateDe, todayISO } from '../../shared/utils/date'
 import { matchesAllTokens } from '../../shared/utils/search'
 import type { Employee } from '../../types/employee'
 import type { Order } from '../../types/order'
@@ -22,14 +26,18 @@ import {
   swapEmployeeNames,
   updateEmployeeField,
 } from './api'
+import { useArticles } from '../articles/hooks'
+import { useOrders } from '../orders/hooks'
 import { MergeEmployeesDialog } from './MergeEmployeesDialog'
 import { useEmployees } from './hooks'
+import { buildServiceShoeMap, getEntitlementState } from './serviceShoeEntitlement'
 
 type PendingDelete = { kind: 'single'; employee: Employee } | { kind: 'bulk'; ids: string[] } | { kind: 'all' }
 
 export function EmployeeListPage() {
-  const [showInactive, setShowInactive] = useState(false)
+  const [statusFilter, setStatusFilter] = useState<ActiveStatus>('active')
   const [search, setSearch] = useState('')
+  const [shoeFilter, setShoeFilter] = useState('')
   const [pendingDeactivate, setPendingDeactivate] = useState<Employee | null>(null)
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
   const [pendingSwap, setPendingSwap] = useState<Employee[] | null>(null)
@@ -40,9 +48,21 @@ export function EmployeeListPage() {
   const [mergePreviewError, setMergePreviewError] = useState<string | null>(null)
   const [mergeOrders, setMergeOrders] = useState<Order[] | null>(null)
   const { showToast } = useToast()
-  const { data: employees, loading } = useEmployees(showInactive)
+  const { data: employees, loading } = useEmployees(statusFilter)
 
-  const filtered = employees.filter((e) => matchesAllTokens(search, e.firstName, e.lastName, e.personnelNumber))
+  // Dienstschuh entitlement is derived from orders at runtime (nothing stored). Uses ALL articles, including
+  // inactive ones, so a since-deactivated shoe article still counts. Orders are capped at FETCH_LIMIT (2000).
+  const { data: allOrders } = useOrders({})
+  const { data: allArticles } = useArticles('all')
+  const shoeMap = useMemo(
+    () => buildServiceShoeMap(allOrders, new Set(allArticles.filter((a) => a.isServiceShoe).map((a) => a.id))),
+    [allOrders, allArticles],
+  )
+  const today = todayISO()
+
+  const filtered = employees
+    .filter((e) => matchesAllTokens(search, e.firstName, e.lastName, e.personnelNumber))
+    .filter((e) => (shoeFilter ? getEntitlementState(shoeMap.get(e.id), today) === shoeFilter : true))
   const selection = useRowSelection(filtered)
 
   function openMerge() {
@@ -109,6 +129,28 @@ export function EmployeeListPage() {
         <EditableCell value={e.personnelNumber} onCommit={(v) => void updateEmployeeField(e.id, 'personnelNumber', v)} />
       ),
     },
+    {
+      key: 'lastShoe',
+      header: 'Letzte Dienstschuhe',
+      render: (e) => {
+        const entry = shoeMap.get(e.id)
+        return entry ? formatDateDe(entry.lastOrderDate) : <span className="text-black/35">–</span>
+      },
+    },
+    {
+      key: 'nextShoe',
+      header: 'Nächster Anspruch ab',
+      render: (e) => {
+        const entry = shoeMap.get(e.id)
+        const state = getEntitlementState(entry, today)
+        return (
+          <div className="flex items-center gap-2">
+            {entry ? <span>{formatDateDe(entry.nextEligibleDate)}</span> : null}
+            <ShoeEntitlementBadge state={state} />
+          </div>
+        )
+      },
+    },
     { key: 'status', header: 'Status', render: (e) => <ActiveBadge active={e.active} /> },
     {
       key: 'actions',
@@ -170,7 +212,17 @@ export function EmployeeListPage() {
 
       <div className="mb-4.5 flex flex-wrap items-center gap-3">
         <SearchInput value={search} onChange={setSearch} placeholder="Name oder Personalnummer…" />
-        <ActiveToggleFilter showInactive={showInactive} onChange={setShowInactive} />
+        <div className="w-44">
+          <ActiveStatusFilter value={statusFilter} onChange={setStatusFilter} />
+        </div>
+        <div className="w-52">
+          <FilterSelect label="Dienstschuhe" value={shoeFilter} onChange={setShoeFilter}>
+            <option value="">Alle</option>
+            <option value="eligible">Anspruch besteht</option>
+            <option value="locked">Gesperrt</option>
+            <option value="none">Noch nie bestellt</option>
+          </FilterSelect>
+        </div>
         {selection.selectedCount > 0 && (
           <>
             {selection.selectedCount >= 2 ? (

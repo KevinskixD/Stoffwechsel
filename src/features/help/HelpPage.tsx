@@ -17,6 +17,11 @@ export function HelpPage() {
           zuordnen, Vorschau prüfen, importieren. Fehlerhafte Zeilen werden einzeln ausgewiesen; der Rest wird
           trotzdem übernommen.
         </p>
+        <p>
+          <strong>Dienstschuhe:</strong> Artikel mit der Markierung „Dienstschuh“ lösen einen Anspruch von 4 Jahren aus.
+          In der Mitarbeiterliste siehst du pro Person die letzte Bestellung und den nächsten Anspruch (Bestelldatum
+          + 4 Jahre). Umtausch-Bestellungen zählen nicht. Bestellst du früher, erscheint nur eine Warnung.
+        </p>
       </div>
     </div>
   )

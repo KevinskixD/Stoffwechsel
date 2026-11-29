@@ -1,12 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useArticles } from '../articles/hooks'
 import { useEmployees } from '../employees/hooks'
+import { buildServiceShoeMap } from '../employees/serviceShoeEntitlement'
+import { useOrders } from './hooks'
 import { useOrderStatuses } from '../orderStatuses/hooks'
 import { Autocomplete, type AutocompleteOption } from '../../shared/components/Autocomplete'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { FormCard, FormField, formInputClass } from '../../shared/components/FormField'
-import { todayISO } from '../../shared/utils/date'
+import { formatDateDe, todayISO } from '../../shared/utils/date'
 import { articleDisplayLabel } from '../../types/article'
 import { employeeDisplayName } from '../../types/employee'
 import { hasOrderStatusSemanticKey } from '../../types/orderStatus'
@@ -73,11 +75,13 @@ export function OrderForm() {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [original, setOriginal] = useState<{ articleId: string; quantity: number } | null>(null)
-  const [pendingConfirm, setPendingConfirm] = useState<{
-    payload: OrderInput
-    articleName: string
-    projected: number
-  } | null>(null)
+  const [pendingConfirm, setPendingConfirm] = useState<{ payload: OrderInput; message: string } | null>(null)
+
+  // For the Dienstschuh warning: all orders (no employeeId filter — that would need a composite index) and
+  // ALL articles, so inactive shoe articles still count.
+  const { data: allOrders } = useOrders({})
+  const { data: allArticles } = useArticles('all')
+  const shoeIds = useMemo(() => new Set(allArticles.filter((a) => a.isServiceShoe).map((a) => a.id)), [allArticles])
 
   useEffect(() => {
     if (isEdit || form.statusId || statuses.length === 0) return
@@ -224,9 +228,25 @@ export function OrderForm() {
       exchangedToArticleName: form.exchangedToArticleName,
     }
 
+    const warnings: string[] = []
     const projected = projectedStock(quantity)
     if (projected !== null && projected < 0) {
-      setPendingConfirm({ payload, articleName: form.articleName, projected })
+      warnings.push(`Der Lagerbestand von "${form.articleName}" würde auf ${projected} sinken.`)
+    }
+    if (shoeIds.has(form.articleId)) {
+      // Exclude the order being edited, so it doesn't lock the employee against itself.
+      const entitlement = buildServiceShoeMap(
+        allOrders.filter((o) => o.id !== id),
+        shoeIds,
+      ).get(form.employeeId)
+      if (entitlement && form.orderDate < entitlement.nextEligibleDate) {
+        warnings.push(
+          `${form.employeeName} hat zuletzt am ${formatDateDe(entitlement.lastOrderDate)} Dienstschuhe bestellt. Nächster Anspruch erst ab ${formatDateDe(entitlement.nextEligibleDate)}.`,
+        )
+      }
+    }
+    if (warnings.length > 0) {
+      setPendingConfirm({ payload, message: `${warnings.join(' ')} Trotzdem speichern?` })
       return
     }
 
@@ -386,12 +406,8 @@ export function OrderForm() {
 
       <ConfirmDialog
         open={pendingConfirm !== null}
-        title="Bestand würde negativ werden"
-        message={
-          pendingConfirm
-            ? `Der Lagerbestand von "${pendingConfirm.articleName}" würde auf ${pendingConfirm.projected} sinken. Trotzdem speichern?`
-            : ''
-        }
+        title="Bitte bestätigen"
+        message={pendingConfirm?.message ?? ''}
         confirmLabel="Trotzdem speichern"
         onConfirm={() => {
           if (pendingConfirm) void doSave(pendingConfirm.payload)

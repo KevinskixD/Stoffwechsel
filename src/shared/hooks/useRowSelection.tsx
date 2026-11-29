@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DataTableColumn } from '../components/DataTable'
 
 export interface Selection {
@@ -21,6 +21,18 @@ export interface RowSelection<T> extends Selection {
 export function useSelection<T extends { id: string }>(rows: T[]): Selection {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const lastClickedId = useRef<string | null>(null)
+
+  // Rows that disappear (filter change, deactivation, deletion) must not stay selected invisibly,
+  // otherwise bulk actions would still hit them.
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev
+      const visible = new Set(rows.map((row) => row.id))
+      const next = new Set([...prev].filter((id) => visible.has(id)))
+      return next.size === prev.size ? prev : next
+    })
+  }, [rows])
+
   const allSelected = rows.length > 0 && rows.every((row) => selectedIds.has(row.id))
 
   /** Shift+click selects the range between the last clicked row and this one. */

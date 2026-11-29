@@ -10,6 +10,8 @@ export interface Article {
   inventoryQuantity: number
   /** Loan items are issued through an order and can later be returned on that same order. */
   isLoanArticle: boolean
+  /** Dienstschuh: ordering one starts the 4-year entitlement period for the employee (derived from orders at runtime). */
+  isServiceShoe: boolean
   active: boolean
   /** Free text, e.g. "M", "42"; '' if unknown. Best-effort extracted from articleName. */
   size: string
@@ -30,6 +32,7 @@ export type ArticleInput = Pick<
   | 'trackInventory'
   | 'inventoryQuantity'
   | 'isLoanArticle'
+  | 'isServiceShoe'
   | 'size'
   | 'pickupLocationId'
   | 'pickupLocationName'

@@ -1,3 +1,4 @@
+import { toActiveStatus, type ActiveStatus } from '../../shared/utils/activeStatus'
 import {
   addDoc,
   collection,
@@ -24,11 +25,12 @@ const articlesCollection = collection(db, 'articles')
 
 const DELETE_BATCH_SIZE = 500
 
-export function articlesQuery(includeInactive: boolean) {
+export function articlesQuery(status: boolean | ActiveStatus) {
   const converted = articlesCollection.withConverter(articleConverter)
-  return includeInactive
-    ? query(converted, orderBy('articleName'))
-    : query(converted, where('active', '==', true), orderBy('articleName'))
+  const resolved = toActiveStatus(status)
+  if (resolved === 'all') return query(converted, orderBy('articleName'))
+  // Both branches use the (active, articleName) composite index.
+  return query(converted, where('active', '==', resolved === 'active'), orderBy('articleName'))
 }
 
 export async function getArticle(id: string): Promise<Article | null> {
@@ -131,6 +133,15 @@ export async function setArticlesActive(articleIds: string[], active: boolean): 
     const chunk = articleIds.slice(i, i + DELETE_BATCH_SIZE)
     const batch = writeBatch(db)
     chunk.forEach((id) => batch.update(doc(db, 'articles', id), { active, updatedAt: serverTimestamp() }))
+    await batch.commit()
+  }
+}
+
+export async function setArticlesServiceShoe(articleIds: string[], isServiceShoe: boolean): Promise<void> {
+  for (let i = 0; i < articleIds.length; i += DELETE_BATCH_SIZE) {
+    const chunk = articleIds.slice(i, i + DELETE_BATCH_SIZE)
+    const batch = writeBatch(db)
+    chunk.forEach((id) => batch.update(doc(db, 'articles', id), { isServiceShoe, updatedAt: serverTimestamp() }))
     await batch.commit()
   }
 }
