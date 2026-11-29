@@ -39,6 +39,31 @@ No test runner is configured in this repo.
    reload racing an in-flight write) can't double-seed. `appMeta` is internal bookkeeping and
    is deliberately excluded from backups.
 
+## Workflow
+
+### Git-Versionierung
+
+Jeder Release-Commit (`feat`/`fix`, also alles mit Anwendernutzen) und sein Push erhält einen
+SemVer-Git-Tag (`vX.Y.Z`). Rein interne `chore`-/`docs`-Commits (Tooling, Hooks, CI, Doku) bekommen
+weder Versionssprung noch Changelog-Eintrag noch Tag. Vor einem Release-Commit wird die
+identische Version in `package.json` und `package-lock.json` gesetzt; der Changelog-Eintrag für
+diese Version wird an den Anfang von `src/features/changelog/changelog.ts` gestellt. Der Tag
+zeigt auf genau den Commit, der diese Version enthält, und wird zusammen mit dem Commit gepusht
+(`git push origin <branch> --follow-tags`). Keine Versionsnummern oder Tags überspringen bzw.
+wiederverwenden. (Gleiche Regel steht in `AGENTS.md` für Codex; beide Dateien synchron halten.)
+
+### Commit-Gate
+
+Ein PreToolUse-Hook (`.claude/hooks/pre-commit-gate.sh`) blockiert `git commit`, bis für den
+aktuellen Diff drei Prüfungen bestätigt sind: Code-Review (`/code-review`), Security-Review
+(`/security-review`) und CLAUDE.md-Check. Bestätigt wird mit
+`.claude/hooks/mark-reviewed.sh <code|security|claudemd> "<Ergebnis>"`, und zwar nur bei keinem
+offenen High/Critical-Finding. Ändert sich der Code nach einer Prüfung, muss neu bestätigt
+werden. Berührt der Diff `src/features/*/api.ts`, Firestore-Queries, neue Collections oder
+`orders/api.ts`, zusätzlich den Agent `repo-convention-reviewer` laufen lassen. Notausgang nur für
+den Nutzer: `DEV_GATE_SKIP=1` beim Start von Claude. Davon getrennt blockiert
+`.claude/hooks/check-changelog.sh` Hosting-Deploys bei veralteter Versionshistorie.
+
 ## Architecture
 
 ### Feature module shape
@@ -173,104 +198,33 @@ status is the *sole* changed field; otherwise it's `'updated'` with a per-field 
 the denormalized-field resync helpers (`updateOrderEmployeeNames` etc.) are intentionally not
 logged — this log covers order content, not housekeeping. `exchangeOrder` is the one exception to
 the field-count tagging rule: it always logs `'exchanged'` (never `'status_changed'`/`'updated'`),
-once on each of the two linked orders — see "Order-to-order exchange" below.
+once on each of the two linked orders — see "Order-to-order exchange" in `docs/claude/orders-inventory-loans.md`.
 The current Firestore rules still allow the authorized single account to modify or delete history
 documents, so this is not a revisionssicheres, unveränderliches Audit-Protokoll.
 
-### Optional per-article inventory tracking
+### Detail docs (read before touching these areas)
 
-`Article.trackInventory`/`inventoryQuantity` follow the same toggle+value convention as
-`hasDeductible`/`deductibleAmount` (zeroed in `createArticle`/`updateArticle` when the toggle is
-off). The stock count only ever moves through `adjustArticleInventory` in `articles/api.ts` — a
-relative-delta helper built on Firestore's atomic `increment()` — called from every order-mutating
-function in `orders/api.ts` (`createOrder`, `updateOrder`, `updateOrderQuantity`, `deleteOrder`,
-`deleteOrders`, `exchangeOrder`) that touches `articleId`/`quantity`. Two things to know before
-touching this:
-- The Excel bulk order import (`shared/import`, `orderImportConfig.ts`) writes order docs directly
-  and bypasses `orders/api.ts` entirely, so imported orders **do not** adjust inventory — a
-  deliberate scope decision (see the comment in `orderImportConfig.ts`), not an oversight to fix.
-- Stock is allowed to go negative (an over-order deficit is valid data), but `OrderForm` and
-  `OrderListPage`'s inline quantity `EditableCell` both show a `ConfirmDialog` before committing a
-  change that would push it below zero — bridged via a resolver held in local state, since
-  `ConfirmDialog` is callback-based, not promise-based.
+Long topic docs live in `docs/claude/`. Read the matching file before changing that area; the key
+rules are repeated here so they are never missed.
 
-### Loan garment issue/return (Leihgabe)
-
-`Article.isLoanArticle` forces `trackInventory` on (both are toggled together in `ArticleForm`).
-Ordering a loan article automatically sets `Order.isLoanIssue`/`issuedDate` and pins the status to
-the dedicated `'issued'` semantic key (name "Ausgegeben") — this status is filtered out of every
-normal status dropdown/select (`OrderForm`, `OrderListPage`, `StarterKitOrderForm`) so it can't be
-picked or changed manually. `Order.returnRequired` (default `true`) supports loan issues that are
-never expected back (e.g. consumables tracked as loan stock); when `false`, the order behaves like
-a permanent stock deduction instead.
-
-The choke point for all of this is `affectsInventory(order)` in `orders/api.ts` — roughly
-`!isLoanIssue || returnRequired === false || !returnedDate` — which every inventory-touching
-function (`updateOrder`, `updateOrderQuantity`, `deleteOrder`, `deleteOrders`) now gates its
-`adjustArticleInventory` call on. This exists because a loan that's already been returned is
-already back in stock; without the gate, deleting or editing a returned loan order would restock it
-a second time. `returnLoanOrder()` is the *only* place that sets `returnedDate` and performs the
-one-time restock, guarded against double-return and against `returnRequired === false` loans.
-
-`ensureSeedData()` (`src/firebase/seed.ts`) gives the `'issued'` status a stable, reused doc ref
-(unlike the other seeded statuses, which get random IDs) — it reuses a manually-created status
-literally named "Ausgegeben" if one exists, else a fixed doc id `'issued'` — and one-time-backfills
-`statusId`/`status` on any pre-existing `isLoanIssue` orders that predate this feature. Because that
-backfill re-runs its match check on every app start against *all* `isLoanIssue` orders, the status
-badge for loan orders cannot be changed by writing a different `statusId`/`status` to Firestore — it
-would just get reset back to "Ausgegeben". For this reason the "Retourniert" badge shown once an
-order is returned (`OrderListPage.tsx`) is a purely client-side label derived from `returnedDate`,
-not a real stored status — don't try to "fix" this into a real status doc without also updating the
-seed migration and `OrderForm`'s forced status-set on save.
-
-### Employee merge
-
-`mergeEmployees(target, sourceIds)` (`src/features/employees/api.ts`) merges duplicate employee
-records: `reassignOrdersEmployee` (chunked `where('employeeId', 'in', …)` queries) rewrites the
-denormalized `employeeId`/`employeeName` on every affected order to the target employee, logs one
-`orderHistory` entry per reassigned order, then the source employee docs are hard-deleted via the
-existing `deleteEmployees`. This is essentially a bulk, cross-employee variant of the
-already-existing `updateOrderEmployeeNames` resync helper (see "Orders denormalize employee/article
-data" above). Loan-issue orders are deliberately not special-cased — only the employee FK/name
-changes, loan/return state on the order is untouched. `MergeEmployeesDialog.tsx` fetches a live
-preview (`getEmployeeMergeOrders`) of exactly which orders will move before the merge is confirmed.
-
-### Order-to-order exchange (Umtausch)
-
-`exchangeOrder` (`src/features/orders/api.ts`) implements the "Umtausch" flow: a row action on
-`OrderListPage` (visible only when the status has the `'notified'` semantic key — "Informiert" —
-and the order hasn't been exchanged already) opens `ExchangeOrderDialog.tsx`, which picks a
-replacement article and a status for the new order. `exchangeOrder` then creates that new order and
-marks the old one's status as
-`'Umtausch'`, linking the two both ways via `exchangedFromOrderId`/`exchangedToOrderId` (plus
-denormalized `exchangedFromArticleName`/`exchangedToArticleName` snapshots — fields on `Order` in
-`src/types/order.ts`). This is the **only order-to-order FK in the schema** — every other order
-relationship points at master data (`employeeId`/`articleId`/`statusId`), never at another order.
-Inventory moves in both directions in the same call: the old article is restocked, the new one is
-consumed. Because a full-form edit via `OrderForm` overwrites the entire `OrderInput`, the four
-exchange fields are loaded into and resubmitted from `FormState` unchanged (no UI exposes them) —
-editing an exchanged order must not silently drop the link.
-
-`bestellMailText.ts` (`renderBestellMailText`) generates a plain-text mail body from the orders
-included in a generated Bestelldatei, previewed in `BestellMailPreviewDialog.tsx` with a
-clipboard-copy button. The greeting, boilerplate phrasing, and signature line are hardcoded German
-text (not a configurable template like `notificationSettings`) — a deliberate personal-workflow
-shortcut, not an oversight; anyone reusing this app under a different name/process needs to edit
-`bestellMailText.ts` directly.
-
-### Dienstschuh-Anspruch (4 Jahre)
-
-`Article.isServiceShoe` (toggle in `ArticleForm`, bulk via `setArticlesServiceShoe`) marks shoe articles.
-The entitlement is **derived at runtime, never stored**: `buildServiceShoeMap`
-(`src/features/employees/serviceShoeEntitlement.ts`) takes each employee's max `Order.orderDate` over orders whose
-`articleId` is a flagged article, plus `SERVICE_SHOE_INTERVAL_YEARS` (via `addYearsISO`). Because nothing is
-persisted, deleting/editing/merging/importing orders can't leave a stale value. Things to know:
-- Orders with `exchangedFromOrderId` are skipped (an exchange is not a new entitlement).
-- `orderDate` is overwritten with today when an order's status becomes `'ordered'`, so the entitlement date moves with it.
-- Flagged articles are looked up via `useArticles('all')` so inactive shoe articles still count; but a **hard-deleted**
-  shoe article no longer matches (orders only keep `articleId`), so its orders stop counting.
-- Orders come from `useOrders({})` (no `employeeId` filter — that + `orderBy` would need a composite index) and are
-  therefore capped at `FETCH_LIMIT`. `EmployeeListPage` shows the columns/filter, `OrderForm` only warns, never blocks.
+- `docs/claude/orders-inventory-loans.md` — inventory tracking, loan issue/return (Leihgabe),
+  order-to-order exchange (Umtausch), Bestellmail text.
+  - Stock only moves through `adjustArticleInventory` (called from the order-mutating functions in
+    `orders/api.ts`); the Excel order import bypasses it on purpose.
+  - `affectsInventory(order)` gates every restock; `returnLoanOrder()` is the only place that sets
+    `returnedDate`. The "Retourniert" badge is client-side only, not a stored status.
+  - `exchangeOrder` is the only order-to-order FK; `OrderForm` must resubmit the four exchange
+    fields unchanged.
+- `docs/claude/employees.md` — employee merge, Dienstschuh entitlement (4 years).
+  - The Dienstschuh entitlement is derived at runtime and never stored.
+  - `mergeEmployees` rewrites denormalized order fields and logs one `orderHistory` entry per order.
+- `docs/claude/bestellformular-matrix.md` — hidden "Matrix" sheet in the Bestellformular template.
+  - The Bezeichnung column is filled by a template `VLOOKUP`; the app never rewrites those
+    formulas and returns `'matrix_full'` instead of writing past the sheet range.
+  - `syncArticleToMatrix` is best-effort and must never block saving an article.
+- `docs/claude/ui-theming-toasts.md` — light/dark theming and toast vs. inline messages.
+  - New panel/card backgrounds use `bg-surface`, never `bg-white`; never override `--color-white`.
+  - Transient, non-actionable messages → toast; messages needed to act (validation) → inline.
 
 ### Import wizard
 
@@ -289,92 +243,20 @@ The `xlsx` (SheetJS) dependency has two unpatched advisories (prototype pollutio
 npm fix available. Accepted because Excel files are only ever uploaded by the trusted single
 operator of this tool — but re-evaluate if that trust boundary ever changes.
 
+Further `npm audit --omit=dev` findings, assessed as not exploitable here (re-check on dependency
+upgrades; do **not** run `npm audit fix --force`, its suggested fixes are major downgrades of
+`firebase`/`exceljs`):
+- `@grpc/grpc-js` (via `firebase` → `@firebase/firestore`): affects Node gRPC servers/TLS contexts.
+  The browser build uses WebChannel; the production bundle contains no `grpc-js` (checked in `dist/`).
+- `uuid` < 11.1.1 (via `exceljs`): the bounds-check bug affects v3/v5/v6 with a caller-supplied
+  buffer; `exceljs` only calls `uuid.v4()` without a buffer.
+
 ### Two Excel libraries, different jobs
 
 `xlsx` (SheetJS) reads/imports arbitrary user-supplied `.xlsx` files (`shared/import`). `exceljs`
 writes into the fixed Bestellformular template (`features/bestellFormular/generate.ts`),
 preserving the template's existing cell formatting/merges while only touching specific mapped
 cells — not interchangeable with `xlsx` for that job.
-
-### Bestellformular template's hidden second sheet (Matrix)
-
-The Bestellformular template has a second sheet (`settings.matrixSheetName`, auto-detected by
-`detectMatrixSheet()` in `templateMapping.ts`, default name "Matrix") holding an Artikel-Nr./
-Bezeichnung lookup table — the "Bezeichnung" column of the Artikel-Nr. order table on the main
-sheet is **never written by the app** (see the `bezeichnungColumn: ''` comment on
-`TableMapping`); it's populated by a `VLOOKUP` formula baked into the template itself, reading
-from this second sheet. An article whose number isn't present there resolves to `#N/A` in every
-generated Bestelldatei — this was originally only discoverable by unzipping the `.xlsx` (OOXML is
-a zip) and reading `xl/worksheets/sheet2.xml` directly.
-
-`src/features/bestellFormular/matrixSync.ts` addresses this two ways: `syncArticleToMatrix()` is
-called from `createArticle`/`updateArticle` in `articles/api.ts` (cross-feature call, same
-direction-reversed precedent as `orders/api.ts` → `adjustArticleInventory`) and best-effort writes
-new/changed articles into the Matrix sheet, re-saving the template's `templateBase64` field —
-never throws, so a sync failure can't block saving an article. `checkMatrixCoverage()` is called
-from `OrderListPage`'s generate-Bestelldatei confirmation step to warn (not block) about orders
-whose article number still isn't in the Matrix sheet, **or** is present with a stale Bezeichnung
-(e.g. bulk-imported articles, which bypass `createArticle` entirely — see "Optional per-article
-inventory tracking" above for the identical bypass pattern on the order-import side; or an inline
-rename via `ArticleListPage`'s `EditableCell`, which goes through `updateArticleField` and — by
-deliberate scope decision, to avoid an extra Firestore read in that hot path — never calls
-`syncArticleToMatrix`, so this pre-generation check is the only thing that catches it).
-**Deliberately never rewrites the VLOOKUP formulas** to extend their range — instead both
-functions bound their scan/write to `worksheet.rowCount` after loading, which reflects the
-template's actual current sheet dimension (confirmed against the real template:
-`dimension ref="A1:B236"` matches the formulas' hardcoded `Matrix!$A$2:$B$236` range exactly). If
-there's no empty row left within that range, `syncArticleToMatrix` returns `'matrix_full'` instead
-of writing past it — surfaced as a toast telling the user to extend the range in the template
-manually, rather than risk corrupting the array formulas programmatically.
-
-`ArticleListPage`'s "Mit Bestellformular abgleichen" button calls `syncAllArticlesToMatrix()`
-(`articles/api.ts`) → `syncArticlesToMatrix()` (`matrixSync.ts`) to backfill every article at
-once — for articles that predate this feature, were bulk-imported, or were inline-renamed (none of
-which go through `createArticle`/`updateArticle`). This bulk path shares the same
-`applyArticleToMatrix()` in-memory logic as the single-article sync but loads/saves the template
-**once** for the whole batch rather than once per article, to avoid repeatedly re-uploading the
-full base64 template to Firestore.
-
-### Theming (light/dark mode)
-
-Tailwind v4's CSS-based config (`src/index.css`, no `tailwind.config.js`) exposes the whole
-default palette as overridable CSS variables, and opacity-modified utilities (`text-black/45`,
-`border-black/[0.08]`) compile to `color-mix(in oklab, var(--color-black) ..%, transparent)` —
-i.e. they reference the variable, not a baked-in value. Dark mode is implemented by overriding
-`--color-black`/`--color-gray-*`/`--color-red-*`/`--color-amber-*`/the badge-color vars inside a
-`.dark { }` block in `src/index.css` (activated via `@custom-variant dark (&:where(.dark, .dark
-*))` and a class toggled on `<html>`) — this re-colors essentially every existing utility class
-across the whole app with **no per-component edits**, rather than retrofitting `dark:` variants
-file-by-file.
-
-**The one collision to know about:** `--color-white` is used both for card/panel backgrounds
-(`bg-white`) and for text/dividers on the red `bg-brand` buttons (`text-white`, `border-white/20`)
-that must stay white in *both* themes — so `--color-white` itself is never overridden. Instead
-there's a separate `--color-surface` token for panel backgrounds. **Any new white card/panel
-background must use `bg-surface`, not `bg-white`** — `bg-white` will not adapt to dark mode.
-`bg-black/45` modal scrims are the mirror-image exception (kept as literal
-`bg-[rgba(0,0,0,0.45)]`, deliberately not inverting).
-
-Preference (`'light' | 'dark' | 'system'`) lives in `src/shared/hooks/useTheme.ts`, persisted to
-`localStorage` under `uniformverwaltung.theme`, toggled via a click-to-cycle button at the bottom
-of `Sidebar.tsx`. A blocking inline `<script>` in `index.html`'s `<head>` reads the same key before
-React mounts to avoid a flash of the wrong theme.
-
-`shared/utils/statusColors.ts`'s custom-hex order-status badges (`status.color` set via the
-color-picker) are a deliberate exception: they're literal hex values from Firestore, bypass the
-token system entirely, and are intentionally left as fixed "light chips" in both themes — don't
-try to make these theme-aware.
-
-### Success/error messages: toast vs. inline
-
-`shared/components/ToastProvider.tsx` (`ToastProvider`/`useToast`, mounted in `App.tsx`) shows
-auto-dismissing success/error/info toasts, reusing the badge-color tokens and `bg-surface` so they
-adapt to dark mode automatically. Used by: the "Gespeichert." messages on settings pages, the
-article size backfill, and `OrderListPage`'s bulk-action messages.
-**Deliberately not** migrated to toast: form validation errors, the backup page's structured
-summaries, and other context-bound inline messages — these need to stay visible rather than
-auto-dismiss. When adding a new success/error message: transient, non-actionable messages → toast;
-messages the user needs in order to act (e.g. which field a validation error refers to) → inline.
 
 ### Deployment (Firebase Hosting)
 

@@ -25,3 +25,11 @@ dist-ssr
 
 # Firebase CLI cache
 .firebase
+
+# Claude Commit-Gate State
+.claude/.gate-state/
+.claude/settings.local.json
+
+# Codex-Hooks (enthalten absolute lokale Pfade)
+.codex/hooks.json
+.codex/hooks/
