@@ -101,6 +101,13 @@ Cross-cutting reusable pieces live in `src/shared/`:
   results" or "the query failed," so a blank list page after adding/changing a `where`+`orderBy`
   combination is a strong signal to check the browser console for a Firestore index error
   before assuming a logic bug
+- `shared/hooks/useUrlFilters` — list pages keep filters/search/sort in the URL query string (only
+  non-default values) and remember the last view per session; forms navigate back with
+  `listPath('/orders')` instead of a bare path so the filtered view survives save/cancel.
+  Sorting uses `shared/utils/sort.ts` (`sortRows`) with `DataTable`'s `sortable` columns
+- `shared/utils/search` — `matchesAllTokens` (word-wise, umlaut-tolerant: "Mueller" ↔ "Müller") for
+  every search box and `Autocomplete` (extra hidden text via `searchText`); `normalizeForSearch` is
+  kept unchanged because the Excel imports use it as an exact-match key
 - `shared/import` — the generic Excel import wizard (Upload → Mapping → Preview → Commit),
   parametrized per entity via `ImportEntityConfig<T, P>` (`shared/import/types.ts`)
 
@@ -129,7 +136,8 @@ deployed — they are not created implicitly. When adding a new `active`-filtere
 
 `orders` has no `active` field; `ordersQuery` (`src/features/orders/api.ts`) instead composes
 optional `where` clauses (employeeId, articleId, status, date range) plus a fixed
-`orderBy('orderDate', 'desc')` and a `FETCH_LIMIT` of 2000 — at this app's confirmed data volume,
+`orderBy('orderDate', 'desc')` (the employeeId and articleId filters each need their own composite
+index with `orderDate` in `firestore.indexes.json`; the order list shows an inline error if a query fails) and a `FETCH_LIMIT` of 2000 — at this app's confirmed data volume,
 fetching everything matching server-side filters and doing text search + pagination client-side
 was chosen over cursor pagination, while still keeping live `onSnapshot` updates.
 

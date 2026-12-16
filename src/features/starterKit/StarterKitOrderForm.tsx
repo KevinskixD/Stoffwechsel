@@ -4,6 +4,7 @@ import { Autocomplete, type AutocompleteOption } from '../../shared/components/A
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { FormField, formInputClass } from '../../shared/components/FormField'
 import { todayISO } from '../../shared/utils/date'
+import { listPath } from '../../shared/hooks/useUrlFilters'
 import { articleDisplayLabel } from '../../types/article'
 import { employeeDisplayName } from '../../types/employee'
 import { hasOrderStatusSemanticKey } from '../../types/orderStatus'
@@ -83,6 +84,7 @@ export function StarterKitOrderForm() {
   const employeeOptions: AutocompleteOption<null>[] = employees.map((e) => ({
     value: e.id,
     label: employeeDisplayName(e),
+    searchText: e.personnelNumber,
     data: null,
   }))
   const issuedStatus = statuses.find((s) => hasOrderStatusSemanticKey(s, 'issued'))
@@ -135,7 +137,7 @@ export function StarterKitOrderForm() {
         }
         await createOrder(payload)
       }
-      navigate('/orders')
+      navigate(listPath('/orders'))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -282,7 +284,7 @@ export function StarterKitOrderForm() {
           <div className="flex justify-end gap-2.5 pt-2">
             <button
               type="button"
-              onClick={() => navigate('/orders')}
+              onClick={() => navigate(listPath('/orders'))}
               className="rounded-lg border border-black/[0.12] px-4.5 py-2.5 text-[13.5px] font-bold text-gray-900"
             >
               Abbrechen

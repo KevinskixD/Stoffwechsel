@@ -19,6 +19,18 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '0.1.15',
+    date: '2026-12-16',
+    changes: [
+      { type: 'fix', text: 'Bestellliste: Der Filter nach Mitarbeiter bzw. Artikel funktioniert wieder (fehlende Firestore-Indizes ergänzt). Schlägt eine Abfrage fehl, erscheint ein Hinweis statt einer leeren Liste.' },
+      { type: 'fix', text: 'Bestellliste: Der Status-Filter zeigt immer den gewählten Wert, und nach dem Löschen der letzten Bestellung einer Seite bleibt die Anzeige gültig.' },
+      { type: 'verbessert', text: 'Bestellliste: Hinweis, wenn nur die neuesten 2000 Bestellungen geladen werden.' },
+      { type: 'verbessert', text: 'Suche: „Mueller“ findet „Müller“ (und umgekehrt), „Strasse“ findet „Straße“. Die Suche in Auswahlfeldern und Artikellisten arbeitet wortweise; Personalnummer, Größe, Abholort und Kommentar sind durchsuchbar.' },
+      { type: 'neu', text: 'Listen (Bestellungen, Artikel, Mitarbeiter): Spalten sind sortierbar; Filter und Suche bleiben in der Adresse erhalten und nach Speichern/Abbrechen im Formular erhalten; „Filter zurücksetzen“.' },
+      { type: 'neu', text: 'Bestellliste: Neue Filter „Abholort“ und „Leihgaben“ sowie Schnellauswahl „Letzte 30 Tage / Dieses Jahr / Letztes Jahr“ (auch im Verlauf).' },
+    ],
+  },
+  {
     version: '0.1.14',
     date: '2026-11-29',
     changes: [

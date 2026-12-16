@@ -144,7 +144,7 @@ const BATCH_SIZE = 500
  * matching the server-side filters and doing text search + pagination client-side is
  * simpler and more robust than cursor pagination, while keeping live onSnapshot updates.
  */
-const FETCH_LIMIT = 2000
+export const FETCH_LIMIT = 2000
 
 export interface OrderServerFilters {
   employeeId?: string

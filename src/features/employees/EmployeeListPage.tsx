@@ -12,6 +12,9 @@ import { SearchInput } from '../../shared/components/SearchInput'
 import { ShoeEntitlementBadge } from '../../shared/components/ShoeEntitlementBadge'
 import { useToast } from '../../shared/components/ToastProvider'
 import { useRowSelection } from '../../shared/hooks/useRowSelection'
+import { useDebouncedUrlText, useUrlFilters } from '../../shared/hooks/useUrlFilters'
+import { ResetFiltersButton } from '../../shared/components/ResetFiltersButton'
+import { nextSort, sortRows, type SortDirection } from '../../shared/utils/sort'
 import { formatDateDe, todayISO } from '../../shared/utils/date'
 import { matchesAllTokens } from '../../shared/utils/search'
 import type { Employee } from '../../types/employee'
@@ -32,12 +35,29 @@ import { MergeEmployeesDialog } from './MergeEmployeesDialog'
 import { useEmployees } from './hooks'
 import { buildServiceShoeMap, getEntitlementState } from './serviceShoeEntitlement'
 
+// Only values that differ from these are written to the URL (see useUrlFilters).
+const EMPLOYEE_FILTER_DEFAULTS = { status: 'active', q: '', shoe: '', sort: 'name', dir: 'asc' }
+
 type PendingDelete = { kind: 'single'; employee: Employee } | { kind: 'bulk'; ids: string[] } | { kind: 'all' }
 
 export function EmployeeListPage() {
-  const [statusFilter, setStatusFilter] = useState<ActiveStatus>('active')
-  const [search, setSearch] = useState('')
-  const [shoeFilter, setShoeFilter] = useState('')
+  const {
+    values: filters,
+    setFilters,
+    reset: resetFilters,
+    activeFilterCount,
+    resetCount,
+  } = useUrlFilters(EMPLOYEE_FILTER_DEFAULTS)
+  const statusFilter: ActiveStatus =
+    filters.status === 'inactive' || filters.status === 'all' ? filters.status : 'active'
+  const search = filters.q
+  const shoeFilter = filters.shoe
+  const sortKey = filters.sort
+  const sortDirection: SortDirection = filters.dir === 'desc' ? 'desc' : 'asc'
+  const setStatusFilter = (value: ActiveStatus) => setFilters({ status: value })
+  const setSearch = (value: string) => setFilters({ q: value })
+  const setShoeFilter = (value: string) => setFilters({ shoe: value })
+  const [searchText, setSearchText] = useDebouncedUrlText(search, setSearch)
   const [pendingDeactivate, setPendingDeactivate] = useState<Employee | null>(null)
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
   const [pendingSwap, setPendingSwap] = useState<Employee[] | null>(null)
@@ -63,7 +83,19 @@ export function EmployeeListPage() {
   const filtered = employees
     .filter((e) => matchesAllTokens(search, e.firstName, e.lastName, e.personnelNumber))
     .filter((e) => (shoeFilter ? getEntitlementState(shoeMap.get(e.id), today) === shoeFilter : true))
-  const selection = useRowSelection(filtered)
+  const sortAccessors: Record<string, (e: Employee) => string | number> = {
+    name: (e) => `${e.lastName} ${e.firstName}`,
+    personnelNumber: (e) => e.personnelNumber,
+    lastShoe: (e) => shoeMap.get(e.id)?.lastOrderDate ?? '',
+    nextShoe: (e) => shoeMap.get(e.id)?.nextEligibleDate ?? '',
+  }
+  const sorted = sortRows(filtered, sortAccessors[sortKey] ?? sortAccessors.name, sortDirection)
+  const selection = useRowSelection(sorted)
+
+  function handleSortChange(key: string) {
+    const next = nextSort({ key: sortKey, direction: sortDirection }, key)
+    setFilters({ sort: next.key, dir: next.direction })
+  }
 
   function openMerge() {
     const selected = filtered.filter((employee) => selection.selectedIds.has(employee.id))
@@ -104,6 +136,7 @@ export function EmployeeListPage() {
     {
       key: 'name',
       header: 'Name',
+      sortable: true,
       render: (e) => (
         <span className="inline-flex items-center gap-1">
           <EditableCell
@@ -125,6 +158,7 @@ export function EmployeeListPage() {
     {
       key: 'personnelNumber',
       header: 'Personalnummer',
+      sortable: true,
       render: (e) => (
         <EditableCell value={e.personnelNumber} onCommit={(v) => void updateEmployeeField(e.id, 'personnelNumber', v)} />
       ),
@@ -132,6 +166,7 @@ export function EmployeeListPage() {
     {
       key: 'lastShoe',
       header: 'Letzte Dienstschuhe',
+      sortable: true,
       render: (e) => {
         const entry = shoeMap.get(e.id)
         return entry ? formatDateDe(entry.lastOrderDate) : <span className="text-black/35">–</span>
@@ -140,6 +175,7 @@ export function EmployeeListPage() {
     {
       key: 'nextShoe',
       header: 'Nächster Anspruch ab',
+      sortable: true,
       render: (e) => {
         const entry = shoeMap.get(e.id)
         const state = getEntitlementState(entry, today)
@@ -211,7 +247,7 @@ export function EmployeeListPage() {
       />
 
       <div className="mb-4.5 flex flex-wrap items-center gap-3">
-        <SearchInput value={search} onChange={setSearch} placeholder="Name oder Personalnummer…" />
+        <SearchInput value={searchText} onChange={setSearchText} placeholder="Name oder Personalnummer…" />
         <div className="w-44">
           <ActiveStatusFilter value={statusFilter} onChange={setStatusFilter} />
         </div>
@@ -250,6 +286,7 @@ export function EmployeeListPage() {
             </button>
           </>
         )}
+        <ResetFiltersButton count={resetCount} onReset={resetFilters} />
         <span className="ml-auto text-xs font-semibold text-black/45">{filtered.length} Einträge</span>
       </div>
 
@@ -258,8 +295,12 @@ export function EmployeeListPage() {
       ) : (
         <DataTable
           columns={columns}
-          rows={filtered}
+          rows={sorted}
           rowKey={(e) => e.id}
+          sortKey={sortKey}
+          sortDirection={sortDirection}
+          onSortChange={handleSortChange}
+          emptyMessage={activeFilterCount > 0 ? 'Keine Mitarbeiter für die aktuellen Filter.' : undefined}
           onRowClick={(e, ev) => selection.toggleRowClick(e.id, ev.shiftKey)}
           isRowSelected={(e) => selection.selectedIds.has(e.id)}
         />

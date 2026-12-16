@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { FormCard, FormField, formInputClass } from '../../shared/components/FormField'
 import { useToast, type ToastVariant } from '../../shared/components/ToastProvider'
 import { extractSizeFromArticleName } from '../../shared/utils/sizeExtraction'
+import { listPath } from '../../shared/hooks/useUrlFilters'
 import type { ArticleInput } from '../../types/article'
 import type { MatrixSyncResult } from '../bestellFormular/matrixSync'
 import { usePickupLocations } from '../pickupLocations/hooks'
@@ -95,7 +96,7 @@ export function ArticleForm() {
       }
       const syncResult = isEdit && id ? await updateArticle(id, payload) : await createArticle(payload)
       showMatrixSyncToast(syncResult, showToast)
-      navigate('/articles')
+      navigate(listPath('/articles'))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -242,7 +243,7 @@ export function ArticleForm() {
         <div className="flex justify-end gap-2.5 pt-2">
           <button
             type="button"
-            onClick={() => navigate('/articles')}
+            onClick={() => navigate(listPath('/articles'))}
             className="rounded-lg border border-black/[0.12] px-4.5 py-2.5 text-[13.5px] font-bold text-gray-900"
           >
             Abbrechen

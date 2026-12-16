@@ -9,6 +9,7 @@ import { Autocomplete, type AutocompleteOption } from '../../shared/components/A
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { FormCard, FormField, formInputClass } from '../../shared/components/FormField'
 import { formatDateDe, todayISO } from '../../shared/utils/date'
+import { listPath } from '../../shared/hooks/useUrlFilters'
 import { articleDisplayLabel } from '../../types/article'
 import { employeeDisplayName } from '../../types/employee'
 import { hasOrderStatusSemanticKey } from '../../types/orderStatus'
@@ -130,6 +131,7 @@ export function OrderForm() {
   const employeeOptions: AutocompleteOption<null>[] = employees.map((e) => ({
     value: e.id,
     label: employeeDisplayName(e),
+    searchText: e.personnelNumber,
     data: null,
   }))
   if (form.employeeId && !employeeOptions.some((o) => o.value === form.employeeId)) {
@@ -139,6 +141,7 @@ export function OrderForm() {
   const articleOptions: AutocompleteOption<null>[] = articles.map((a) => ({
     value: a.id,
     label: articleDisplayLabel(a),
+    searchText: a.size,
     data: null,
   }))
   if (form.articleId && !articleOptions.some((o) => o.value === form.articleId)) {
@@ -178,7 +181,7 @@ export function OrderForm() {
       } else {
         await createOrder(payload)
       }
-      navigate('/orders')
+      navigate(listPath('/orders'))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -389,7 +392,7 @@ export function OrderForm() {
         <div className="flex justify-end gap-2.5 pt-2">
           <button
             type="button"
-            onClick={() => navigate('/orders')}
+            onClick={() => navigate(listPath('/orders'))}
             className="rounded-lg border border-black/[0.12] px-4.5 py-2.5 text-[13.5px] font-bold text-gray-900"
           >
             Abbrechen

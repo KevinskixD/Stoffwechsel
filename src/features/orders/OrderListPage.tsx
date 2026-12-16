@@ -1,6 +1,6 @@
 import { getDocs } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../../shared/components/DataTable'
 import { EditableCell } from '../../shared/components/EditableCell'
@@ -9,9 +9,12 @@ import { FilterField } from '../../shared/components/FilterField'
 import { FilterSelect } from '../../shared/components/FilterSelect'
 import { PageHeader, PrimaryLinkButton } from '../../shared/components/PageHeader'
 import { Pagination } from '../../shared/components/Pagination'
+import { DateRangePresets } from '../../shared/components/DateRangePresets'
+import { ResetFiltersButton } from '../../shared/components/ResetFiltersButton'
 import { SearchInput } from '../../shared/components/SearchInput'
 import { useToast } from '../../shared/components/ToastProvider'
-import { useDebounce } from '../../shared/hooks/useDebounce'
+import { useDebouncedUrlText, useUrlFilters } from '../../shared/hooks/useUrlFilters'
+import { nextSort, sortRows, type SortDirection } from '../../shared/utils/sort'
 import { useRowSelection } from '../../shared/hooks/useRowSelection'
 import { formatDateDe } from '../../shared/utils/date'
 import { matchesAllTokens } from '../../shared/utils/search'
@@ -43,35 +46,62 @@ import {
   updateOrderStatus,
   updateOrdersStatus,
   returnLoanOrder,
+  FETCH_LIMIT,
 } from './api'
 import { useOrders } from './hooks'
 
 const PAGE_SIZE = 25
 
+const NO_PICKUP_LOCATION = '__none__'
+
+// Only values that differ from these are written to the URL (see useUrlFilters).
+const ORDER_FILTER_DEFAULTS = {
+  employee: '',
+  article: '',
+  status: '',
+  from: '',
+  to: '',
+  q: '',
+  pickup: '',
+  loan: '',
+  sort: 'orderDate',
+  dir: 'desc',
+}
+
+/** `returnRequired` is only ever false for loans that explicitly need no return (undefined = required). */
+function hasOpenLoanReturn(order: Order): boolean {
+  return Boolean(order.isLoanIssue) && order.returnRequired !== false && !order.returnedDate
+}
+
 type PendingDelete = { kind: 'single'; order: Order } | { kind: 'bulk'; ids: string[] } | { kind: 'all' }
 
 export function OrderListPage() {
   const { showToast } = useToast()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const status = searchParams.get('status') ?? ''
-  function setStatus(value: string) {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (value) next.set('status', value)
-        else next.delete('status')
-        return next
-      },
-      { replace: true },
-    )
-  }
-
-  const [employeeId, setEmployeeId] = useState('')
-  const [articleId, setArticleId] = useState('')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [search, setSearch] = useState('')
-  const debouncedSearch = useDebounce(search)
+  const {
+    values: filters,
+    setFilters,
+    reset: resetFilters,
+    activeFilterCount,
+    resetCount,
+  } = useUrlFilters(ORDER_FILTER_DEFAULTS)
+  const status = filters.status
+  const employeeId = filters.employee
+  const articleId = filters.article
+  const dateFrom = filters.from
+  const dateTo = filters.to
+  const search = filters.q
+  const pickupFilter = filters.pickup
+  const loanFilter = filters.loan
+  const sortKey = filters.sort
+  const sortDirection: SortDirection = filters.dir === 'asc' ? 'asc' : 'desc'
+  const setStatus = (value: string) => setFilters({ status: value })
+  const setEmployeeId = (value: string) => setFilters({ employee: value })
+  const setArticleId = (value: string) => setFilters({ article: value })
+  const setDateRange = (from: string, to: string) => setFilters({ from, to })
+  const setSearch = (value: string) => setFilters({ q: value })
+  // The URL value is already debounced (see useDebouncedUrlText), so it can drive filtering directly.
+  const debouncedSearch = search
+  const [searchText, setSearchText] = useDebouncedUrlText(search, setSearch)
   const [page, setPage] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
   const [bestellConfirmOrders, setBestellConfirmOrders] = useState<Order[] | null>(null)
@@ -102,7 +132,7 @@ export function OrderListPage() {
     skippedLoanCount: number
   } | null>(null)
 
-  const { data: rawOrders, loading } = useOrders({
+  const { data: rawOrders, loading, error: ordersError } = useOrders({
     employeeId: employeeId || undefined,
     articleId: articleId || undefined,
     dateFrom: dateFrom || undefined,
@@ -115,28 +145,76 @@ export function OrderListPage() {
   const { data: bestellSettings } = useBestellFormularSettings()
   const { data: buttonSettings } = useOrderListSettings()
 
-  const statusOptions = Array.from(new Set(rawOrders.map((o) => o.status))).sort()
+  // Configured statuses in their configured order, plus any status name that only exists on orders (renamed or
+  // deleted statuses) and the currently selected one — so the <select> never shows "Alle" while a filter is active.
+  const statusOptions = Array.from(
+    new Set([
+      ...allOrderStatuses.map((s) => s.name),
+      ...rawOrders.map((o) => o.status),
+      ...(status ? [status] : []),
+    ]),
+  )
 
   const personnelNumberByEmployeeId = new Map(employees.map((e) => [e.id, e.personnelNumber]))
 
   const filtered = rawOrders
     .filter((o) => (status ? o.status === status : true))
     .filter((o) =>
+      pickupFilter
+        ? pickupFilter === NO_PICKUP_LOCATION
+          ? !o.pickupLocationName
+          : o.pickupLocationName === pickupFilter
+        : true,
+    )
+    .filter((o) =>
+      loanFilter === 'loan'
+        ? Boolean(o.isLoanIssue)
+        : loanFilter === 'open'
+          ? hasOpenLoanReturn(o)
+          : loanFilter === 'none'
+            ? !o.isLoanIssue
+            : true,
+    )
+    .filter((o) =>
       matchesAllTokens(
         debouncedSearch,
         o.employeeName,
         o.articleName,
         o.articleNumber,
+        o.articleSize,
+        o.pickupLocationName,
+        o.comment ?? '',
         personnelNumberByEmployeeId.get(o.employeeId) ?? '',
       ),
     )
 
   useEffect(() => {
     setPage(0)
-  }, [employeeId, articleId, status, dateFrom, dateTo, debouncedSearch])
+  }, [employeeId, articleId, status, dateFrom, dateTo, debouncedSearch, pickupFilter, loanFilter, sortKey, sortDirection])
+
+  const statusRank = new Map(allOrderStatuses.map((s) => [s.id, s.sortOrder]))
+  const sortAccessors: Record<string, (o: Order) => string | number> = {
+    orderDate: (o) => o.orderDate,
+    employeeName: (o) => o.employeeName,
+    articleName: (o) => o.articleName,
+    quantity: (o) => o.quantity,
+    status: (o) => statusRank.get(o.statusId) ?? Number.MAX_SAFE_INTEGER,
+  }
+  const sorted = sortRows(filtered, sortAccessors[sortKey] ?? sortAccessors.orderDate, sortDirection)
+
+  function handleSortChange(key: string) {
+    const next = nextSort({ key: sortKey, direction: sortDirection }, key)
+    setFilters({ sort: next.key, dir: next.direction })
+  }
+
+  const pickupOptions = Array.from(
+    new Set([...rawOrders.map((o) => o.pickupLocationName).filter(Boolean), ...(pickupFilter && pickupFilter !== NO_PICKUP_LOCATION ? [pickupFilter] : [])]),
+  ).sort((a, b) => a.localeCompare(b, 'de'))
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const pageItems = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+  // Live updates (delete/status change on the last page) can shrink the list below the stored page.
+  const currentPage = Math.min(page, pageCount - 1)
+  const pageItems = sorted.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
   const selection = useRowSelection(pageItems)
 
   async function handleQuantityCommit(order: Order, quantity: number) {
@@ -200,6 +278,7 @@ export function OrderListPage() {
     {
       key: 'orderDate',
       header: 'Datum',
+      sortable: true,
       render: (o) => (
         <EditableCell
           type="date"
@@ -211,10 +290,11 @@ export function OrderListPage() {
         />
       ),
     },
-    { key: 'employeeName', header: 'Mitarbeiter', render: (o) => o.employeeName },
+    { key: 'employeeName', header: 'Mitarbeiter', sortable: true, render: (o) => o.employeeName },
     {
       key: 'articleName',
       header: 'Artikel',
+      sortable: true,
       render: (o) => {
         const commentPreview = orderCommentPreview(o)
         const reminderDate = o.isLoanIssue ? loanReturnNotificationDate(o) : ''
@@ -286,6 +366,7 @@ export function OrderListPage() {
     {
       key: 'quantity',
       header: 'Menge',
+      sortable: true,
       render: (o) => (
         <EditableCell
           type="number"
@@ -303,6 +384,7 @@ export function OrderListPage() {
       key: 'status',
       header: 'Status',
       align: 'center',
+      sortable: true,
       render: (o) => {
         if (o.isLoanIssue) {
           // returnLoanOrder() only sets returnedDate, not statusId/status (that field stays pinned to the
@@ -595,7 +677,7 @@ export function OrderListPage() {
         }
       />
 
-      <div className="mb-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mb-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         <FilterSelect label="Mitarbeiter" value={employeeId} onChange={setEmployeeId}>
           <option value="">Alle</option>
           {employees.map((e) => (
@@ -620,21 +702,40 @@ export function OrderListPage() {
             </option>
           ))}
         </FilterSelect>
+        <FilterSelect label="Abholort" value={pickupFilter} onChange={(v) => setFilters({ pickup: v })}>
+          <option value="">Alle</option>
+          <option value={NO_PICKUP_LOCATION}>Kein Abholort</option>
+          {pickupOptions.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </FilterSelect>
+        <FilterSelect label="Leihgaben" value={loanFilter} onChange={(v) => setFilters({ loan: v })}>
+          <option value="">Alle</option>
+          <option value="loan">Nur Leihgaben</option>
+          <option value="open">Leihgaben mit offener Rückgabe</option>
+          <option value="none">Ohne Leihgaben</option>
+        </FilterSelect>
         <FilterField label="Von">
-          <FilterDateInput value={dateFrom} onChange={setDateFrom} />
+          <FilterDateInput value={dateFrom} onChange={(v) => setFilters({ from: v })} />
         </FilterField>
         <FilterField label="Bis">
-          <FilterDateInput value={dateTo} onChange={setDateTo} />
+          <FilterDateInput value={dateTo} onChange={(v) => setFilters({ to: v })} />
         </FilterField>
         <FilterField label="Suche">
           <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Mitarbeiter, Personalnummer, Artikel oder Artikelnummer…"
+            value={searchText}
+            onChange={setSearchText}
+            placeholder="Name, Personalnr., Artikel, Größe, Abholort…"
           />
         </FilterField>
       </div>
-      <div className="mb-4.5 flex items-center justify-end gap-3">
+      <div className="mb-4.5 flex flex-wrap items-center justify-end gap-3">
+        <div className="mr-auto flex flex-wrap items-center gap-x-5 gap-y-2">
+          <DateRangePresets from={dateFrom} to={dateTo} onChange={setDateRange} />
+          <ResetFiltersButton count={resetCount} onReset={resetFilters} />
+        </div>
         {selection.selectedCount > 0 && (
           <select
             value=""
@@ -662,6 +763,23 @@ export function OrderListPage() {
         <span className="text-xs font-semibold text-black/45">{filtered.length} Einträge</span>
       </div>
 
+      {ordersError ? (
+        <p
+          role="alert"
+          className="mb-4 rounded-lg border border-red-300 bg-red-50 p-3 text-[13.5px] break-words text-red-700"
+        >
+          {/currently building/i.test(ordersError.message)
+            ? 'Der Firestore-Index für diese Filterkombination wird gerade aufgebaut (dauert meist wenige Minuten). Bitte die Seite danach neu laden.'
+            : `Die Bestellungen konnten nicht geladen werden (${ordersError.message}). Möglicherweise fehlt ein Firestore-Index für diese Filterkombination – Details in der Browser-Konsole.`}
+        </p>
+      ) : null}
+      {!loading && !ordersError && rawOrders.length >= FETCH_LIMIT ? (
+        <p className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-[13.5px] text-amber-800">
+          Es werden nur die neuesten {FETCH_LIMIT} Bestellungen geladen – ältere fehlen in Liste und Suche, auch bei den
+          Filtern Status, Abholort und Leihgaben. Bitte den Zeitraum (Von/Bis) oder Mitarbeiter/Artikel eingrenzen.
+        </p>
+      ) : null}
+
       {loading ? (
         <p className="text-gray-400">Lädt…</p>
       ) : (
@@ -670,15 +788,19 @@ export function OrderListPage() {
             columns={columns}
             rows={pageItems}
             rowKey={(o) => o.id}
+            sortKey={sortKey}
+            sortDirection={sortDirection}
+            onSortChange={handleSortChange}
+            emptyMessage={activeFilterCount > 0 ? 'Keine Bestellungen für die aktuellen Filter.' : undefined}
             onRowClick={(o, ev) => selection.toggleRowClick(o.id, ev.shiftKey)}
             isRowSelected={(o) => selection.selectedIds.has(o.id)}
           />
           <Pagination
-            hasPrevious={page > 0}
-            hasNext={page < pageCount - 1}
-            onPrevious={() => setPage((p) => Math.max(0, p - 1))}
-            onNext={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
-            pageLabel={`Seite ${page + 1} von ${pageCount} (${filtered.length} Bestellungen)`}
+            hasPrevious={currentPage > 0}
+            hasNext={currentPage < pageCount - 1}
+            onPrevious={() => setPage(Math.max(0, currentPage - 1))}
+            onNext={() => setPage(Math.min(pageCount - 1, currentPage + 1))}
+            pageLabel={`Seite ${currentPage + 1} von ${pageCount} (${filtered.length} Bestellungen)`}
           />
         </>
       )}

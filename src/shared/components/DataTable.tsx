@@ -68,13 +68,25 @@ export function DataTable<T>({
               <th
                 key={col.key}
                 scope="col"
+                aria-sort={
+                  col.sortable && sortKey === col.key ? (sortDirection === 'asc' ? 'ascending' : 'descending') : undefined
+                }
                 className={`px-5 py-3 text-[11.5px] font-bold tracking-wide text-black/45 uppercase ${alignClass(
                   col.align,
-                )} ${col.sortable ? 'cursor-pointer select-none' : ''}`}
-                onClick={col.sortable ? () => onSortChange?.(col.key) : undefined}
+                )} ${col.sortable ? 'select-none' : ''}`}
               >
-                {col.header}
-                {col.sortable && sortKey === col.key ? (sortDirection === 'asc' ? ' ▲' : ' ▼') : null}
+                {col.sortable ? (
+                  <button
+                    type="button"
+                    onClick={() => onSortChange?.(col.key)}
+                    className="cursor-pointer font-[inherit] tracking-[inherit] uppercase hover:text-black/70"
+                  >
+                    {col.header}
+                    {sortKey === col.key ? (sortDirection === 'asc' ? ' ▲' : ' ▼') : null}
+                  </button>
+                ) : (
+                  col.header
+                )}
               </th>
             ))}
           </tr>

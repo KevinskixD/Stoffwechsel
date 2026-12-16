@@ -38,3 +38,11 @@ export function formatDateTimeDe(date: Date): string {
   const minutes = String(date.getMinutes()).padStart(2, '0')
   return `${day}.${month}.${date.getFullYear()}, ${hours}:${minutes}`
 }
+
+/** Adds (or subtracts) whole days to a `YYYY-MM-DD` string, using local calendar arithmetic. */
+export function addDaysISO(isoDate: string, days: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate)
+  if (!match) return isoDate
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}

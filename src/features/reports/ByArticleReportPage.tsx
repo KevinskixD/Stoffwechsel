@@ -3,7 +3,7 @@ import { DataTable, type DataTableColumn } from '../../shared/components/DataTab
 import { FilterDateInput } from '../../shared/components/FilterDateInput'
 import { FilterField } from '../../shared/components/FilterField'
 import { SearchInput } from '../../shared/components/SearchInput'
-import { matchesSearch } from '../../shared/utils/search'
+import { matchesAllTokens } from '../../shared/utils/search'
 import { articleDisplayLabel } from '../../types/article'
 import { useOrders } from '../orders/hooks'
 import { flattenReportRows } from './flattenReportRows'
@@ -22,7 +22,7 @@ export function ByArticleReportPage() {
   const [search, setSearch] = useState('')
   const { data: orders, loading } = useOrders({ dateFrom: dateFrom || undefined, dateTo: dateTo || undefined })
   const rows = flattenReportRows(computeByArticleReport(orders)).filter((r) =>
-    matchesSearch(search, r.articleName, r.articleNumber),
+    matchesAllTokens(search, r.articleName, r.articleNumber),
   )
 
   return (

@@ -35,7 +35,7 @@ export function ExchangeOrderDialog({ open, order, articles, orderStatuses, onDo
 
   const articleOptions: AutocompleteOption<null>[] = articles
     .filter((a) => a.id !== currentOrder.articleId && (a.active || a.id === newArticleId))
-    .map((a) => ({ value: a.id, label: articleDisplayLabel(a), data: null }))
+    .map((a) => ({ value: a.id, label: articleDisplayLabel(a), searchText: a.size, data: null }))
 
   const valid = Boolean(selectedNewArticle && selectedNewStatus && exchangeStatus)
 

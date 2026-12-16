@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { FormCard, FormField, formInputClass } from '../../shared/components/FormField'
+import { listPath } from '../../shared/hooks/useUrlFilters'
 import type { EmployeeInput } from '../../types/employee'
 import { createEmployee, getEmployee, updateEmployee } from './api'
 
@@ -45,7 +46,7 @@ export function EmployeeForm() {
       } else {
         await createEmployee(payload)
       }
-      navigate('/employees')
+      navigate(listPath('/employees'))
     } finally {
       setSaving(false)
     }
@@ -90,7 +91,7 @@ export function EmployeeForm() {
         <div className="flex justify-end gap-2.5 pt-2">
           <button
             type="button"
-            onClick={() => navigate('/employees')}
+            onClick={() => navigate(listPath('/employees'))}
             className="rounded-lg border border-black/[0.12] px-4.5 py-2.5 text-[13.5px] font-bold text-gray-900"
           >
             Abbrechen

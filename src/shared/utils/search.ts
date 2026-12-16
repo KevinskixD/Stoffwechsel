@@ -6,23 +6,48 @@ export function normalizeForSearch(value: string): string {
     .replace(/\p{Diacritic}/gu, '')
 }
 
+/**
+ * German transliteration variant: "Müller" → "mueller", "Straße" → "strasse". Combined with
+ * `normalizeForSearch` ("muller") so both spellings find each other: typing "Mueller" matches a
+ * stored "Müller", and typing "Muller" still does too.
+ */
+function normalizeUmlautsExpanded(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/ß/g, 'ss')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+}
+
+/** "ß" is not decomposed by NFD, so fold it here for the plain variant. */
+function normalizePlain(value: string): string {
+  return normalizeForSearch(value.replace(/ß/g, 'ss').replace(/ẞ/g, 'ss'))
+}
+
+const NORMALIZERS = [normalizePlain, normalizeUmlautsExpanded]
+
 export function matchesSearch(term: string, ...fields: string[]): boolean {
   if (!term.trim()) return true
-  const normalizedTerm = normalizeForSearch(term)
-  return fields.some((field) => normalizeForSearch(field).includes(normalizedTerm))
+  return NORMALIZERS.some((normalize) => {
+    const normalizedTerm = normalize(term.trim())
+    return fields.some((field) => normalize(field).includes(normalizedTerm))
+  })
 }
 
 /**
- * Splits `term` on whitespace/commas and requires every token to appear somewhere across
- * `fields` combined — order-independent, so "Michael Sommer" matches a stored "Sommer, Michael"
- * just as well as "Sommer Michael" or "Sommer" alone.
+ * Splits `term` on whitespace/commas/parentheses and requires every token to appear somewhere
+ * across `fields` combined — order-independent, so "Michael Sommer" matches a stored
+ * "Sommer, Michael" just as well as "Sommer Michael" or "Sommer" alone. Each token may match
+ * via either umlaut spelling ("Mueller"/"Muller" → "Müller"), independently of the others.
  */
 export function matchesAllTokens(term: string, ...fields: string[]): boolean {
-  const tokens = normalizeForSearch(term)
-    .replace(/,/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean)
-  if (tokens.length === 0) return true
-  const haystack = fields.map((field) => normalizeForSearch(field)).join(' ')
-  return tokens.every((token) => haystack.includes(token))
+  const rawTokens = term.split(/[\s,()]+/).filter(Boolean)
+  if (rawTokens.length === 0) return true
+  const haystacks = NORMALIZERS.map((normalize) => fields.map((field) => normalize(field)).join(' '))
+  return rawTokens.every((raw) =>
+    NORMALIZERS.some((normalize, i) => haystacks[i].includes(normalize(raw))),
+  )
 }

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { matchesSearch } from '../utils/search'
+import { matchesAllTokens } from '../utils/search'
 
 export interface AutocompleteOption<T> {
   value: string
   label: string
+  /** Extra text that is searchable but not shown (e.g. personnel number, size). */
+  searchText?: string
   data: T
 }
 
@@ -45,7 +47,7 @@ export function Autocomplete<T>({ options, value, onChange, placeholder = 'AuswÃ
   const filtered =
     query.trim() === '' || query === selected?.label
       ? options
-      : options.filter((o) => matchesSearch(query, o.label))
+      : options.filter((o) => matchesAllTokens(query, o.label, o.searchText ?? ''))
 
   function selectOption(option: AutocompleteOption<T>) {
     onChange(option.value, option)

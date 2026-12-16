@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { DateRangePresets } from '../../shared/components/DateRangePresets'
 import { FilterDateInput } from '../../shared/components/FilterDateInput'
 import { FilterField } from '../../shared/components/FilterField'
 import { FilterSelect } from '../../shared/components/FilterSelect'
@@ -62,7 +63,7 @@ export function OrderHistoryPage() {
     <div className="px-4 pt-[4.5rem] pb-10 lg:px-11 lg:pt-9 lg:pb-15">
       <PageHeader title="Verlauf" subtitle="Erstellung, Bearbeitung und Statusänderungen aller Bestellungen" />
 
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mb-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <FilterSelect label="Ereignis" value={action} onChange={(v) => setAction(v as '' | OrderHistoryAction)}>
           <option value="">Alle</option>
           <option value="created">Erstellt</option>
@@ -80,6 +81,17 @@ export function OrderHistoryPage() {
         <FilterField label="Suche">
           <SearchInput value={search} onChange={setSearch} placeholder="Mitarbeiter oder Artikel…" />
         </FilterField>
+      </div>
+
+      <div className="mb-6">
+        <DateRangePresets
+          from={dateFrom}
+          to={dateTo}
+          onChange={(from, to) => {
+            setDateFrom(from)
+            setDateTo(to)
+          }}
+        />
       </div>
 
       {loading ? (

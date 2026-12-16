@@ -14,7 +14,10 @@ import { PageHeader, PrimaryLinkButton } from '../../shared/components/PageHeade
 import { SearchInput } from '../../shared/components/SearchInput'
 import { useToast } from '../../shared/components/ToastProvider'
 import { useRowSelection } from '../../shared/hooks/useRowSelection'
-import { matchesSearch } from '../../shared/utils/search'
+import { useDebouncedUrlText, useUrlFilters } from '../../shared/hooks/useUrlFilters'
+import { ResetFiltersButton } from '../../shared/components/ResetFiltersButton'
+import { nextSort, sortRows, type SortDirection } from '../../shared/utils/sort'
+import { matchesAllTokens } from '../../shared/utils/search'
 import type { Article } from '../../types/article'
 import { usePickupLocations } from '../pickupLocations/hooks'
 import { AssignDeductibleDialog } from './AssignDeductibleDialog'
@@ -40,12 +43,39 @@ type PendingDelete = { kind: 'single'; article: Article } | { kind: 'bulk'; ids:
 
 const NO_PICKUP_LOCATION = '__none__'
 
+// Only values that differ from these are written to the URL (see useUrlFilters).
+const ARTICLE_FILTER_DEFAULTS = {
+  status: 'active',
+  q: '',
+  pickup: '',
+  deductible: '',
+  size: '',
+  sort: 'articleName',
+  dir: 'asc',
+}
+
 export function ArticleListPage() {
-  const [statusFilter, setStatusFilter] = useState<ActiveStatus>('active')
-  const [search, setSearch] = useState('')
-  const [pickupLocationFilter, setPickupLocationFilter] = useState('')
-  const [deductibleFilter, setDeductibleFilter] = useState('')
-  const [sizeFilter, setSizeFilter] = useState('')
+  const {
+    values: filters,
+    setFilters,
+    reset: resetFilters,
+    activeFilterCount,
+    resetCount,
+  } = useUrlFilters(ARTICLE_FILTER_DEFAULTS)
+  const statusFilter: ActiveStatus =
+    filters.status === 'inactive' || filters.status === 'all' ? filters.status : 'active'
+  const search = filters.q
+  const pickupLocationFilter = filters.pickup
+  const deductibleFilter = filters.deductible
+  const sizeFilter = filters.size
+  const sortKey = filters.sort
+  const sortDirection: SortDirection = filters.dir === 'desc' ? 'desc' : 'asc'
+  const setStatusFilter = (value: ActiveStatus) => setFilters({ status: value })
+  const setSearch = (value: string) => setFilters({ q: value })
+  const setPickupLocationFilter = (value: string) => setFilters({ pickup: value })
+  const setDeductibleFilter = (value: string) => setFilters({ deductible: value })
+  const setSizeFilter = (value: string) => setFilters({ size: value })
+  const [searchText, setSearchText] = useDebouncedUrlText(search, setSearch)
   const [pendingDeactivate, setPendingDeactivate] = useState<Article | null>(null)
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
   const [assigningPickupLocation, setAssigningPickupLocation] = useState(false)
@@ -57,7 +87,7 @@ export function ArticleListPage() {
   const sizeOptions = Array.from(new Set(articles.map((a) => a.size).filter(Boolean))).sort()
 
   const filtered = articles
-    .filter((a) => matchesSearch(search, a.articleName, a.articleNumber))
+    .filter((a) => matchesAllTokens(search, a.articleName, a.articleNumber, a.size))
     .filter((a) =>
       pickupLocationFilter
         ? pickupLocationFilter === NO_PICKUP_LOCATION
@@ -67,8 +97,6 @@ export function ArticleListPage() {
     )
     .filter((a) => (deductibleFilter === 'yes' ? a.hasDeductible : deductibleFilter === 'no' ? !a.hasDeductible : true))
     .filter((a) => (sizeFilter ? a.size === sizeFilter : true))
-  const selection = useRowSelection(filtered)
-
   // Most articles track neither inventory nor a deductible, and the status badge says nothing while only one
   // status is listed — hide such columns instead of filling the table with dashes. Decided on the full
   // (status-scoped) list, not the search result, so columns don't jump while typing.
@@ -76,11 +104,31 @@ export function ArticleListPage() {
   const hideDeductible = !articles.some((a) => a.hasDeductible)
   const hideStatus = statusFilter !== 'all'
 
+  const sortAccessors: Record<string, (a: Article) => string | number> = {
+    articleName: (a) => a.articleName,
+    size: (a) => a.size,
+    articleNumber: (a) => a.articleNumber,
+    pickupLocation: (a) => a.pickupLocationName,
+    inventory: (a) => (a.trackInventory ? a.inventoryQuantity : ''),
+    deductible: (a) => (a.hasDeductible ? a.deductibleAmount : ''),
+  }
+  // A sort on a column that is currently hidden (stale URL) would silently order by an invisible key.
+  const sortKeyHidden = (sortKey === 'inventory' && hideInventory) || (sortKey === 'deductible' && hideDeductible)
+  const effectiveSortKey = sortKeyHidden ? ARTICLE_FILTER_DEFAULTS.sort : sortKey
+  const sorted = sortRows(filtered, sortAccessors[effectiveSortKey] ?? sortAccessors.articleName, sortDirection)
+  const selection = useRowSelection(sorted)
+
+  function handleSortChange(key: string) {
+    const next = nextSort({ key: sortKey, direction: sortDirection }, key)
+    setFilters({ sort: next.key, dir: next.direction })
+  }
+
   const columns: DataTableColumn<Article>[] = [
     selection.column,
     {
       key: 'articleName',
       header: 'Artikelbezeichnung',
+      sortable: true,
       render: (a) => (
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
@@ -99,11 +147,13 @@ export function ArticleListPage() {
     {
       key: 'size',
       header: 'Größe',
+      sortable: true,
       render: (a) => <EditableCell value={a.size} onCommit={(v) => void updateArticleField(a.id, 'size', v)} />,
     },
     {
       key: 'articleNumber',
       header: 'Artikelnummer',
+      sortable: true,
       render: (a) => (
         <EditableCell value={a.articleNumber} onCommit={(v) => void updateArticleField(a.id, 'articleNumber', v)} />
       ),
@@ -111,6 +161,7 @@ export function ArticleListPage() {
     {
       key: 'pickupLocation',
       header: 'Abholort',
+      sortable: true,
       render: (a) => (
         <select
           value={a.pickupLocationId}
@@ -135,6 +186,7 @@ export function ArticleListPage() {
     {
       key: 'inventory',
       header: 'Bestand',
+      sortable: true,
       hidden: hideInventory,
       render: (a) =>
         a.trackInventory ? (
@@ -154,6 +206,7 @@ export function ArticleListPage() {
     {
       key: 'deductible',
       header: 'Selbstbehalt',
+      sortable: true,
       hidden: hideDeductible,
       render: (a) =>
         a.hasDeductible ? (
@@ -294,7 +347,7 @@ export function ArticleListPage() {
         </FilterSelect>
         <ActiveStatusFilter value={statusFilter} onChange={setStatusFilter} />
         <FilterField label="Suche">
-          <SearchInput value={search} onChange={setSearch} placeholder="Bezeichnung oder Nummer…" />
+          <SearchInput value={searchText} onChange={setSearchText} placeholder="Bezeichnung oder Nummer…" />
         </FilterField>
       </div>
 
@@ -379,6 +432,7 @@ export function ArticleListPage() {
             </button>
           </>
         )}
+        <ResetFiltersButton count={resetCount} onReset={resetFilters} />
         <span className="ml-auto text-xs font-semibold text-black/45">{filtered.length} Einträge</span>
       </div>
 
@@ -387,8 +441,12 @@ export function ArticleListPage() {
       ) : (
         <DataTable
           columns={columns}
-          rows={filtered}
+          rows={sorted}
           rowKey={(a) => a.id}
+          sortKey={effectiveSortKey}
+          sortDirection={sortDirection}
+          onSortChange={handleSortChange}
+          emptyMessage={activeFilterCount > 0 ? 'Keine Artikel für die aktuellen Filter.' : undefined}
           onRowClick={(a, ev) => selection.toggleRowClick(a.id, ev.shiftKey)}
           isRowSelected={(a) => selection.selectedIds.has(a.id)}
         />

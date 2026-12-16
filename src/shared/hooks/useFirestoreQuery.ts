@@ -32,6 +32,7 @@ export function useFirestoreQuery<T>(
         setState({ data: snapshot.docs.map((doc) => doc.data()), loading: false, error: null })
       },
       (error) => {
+        console.error('Firestore query failed:', error)
         setState({ data: [], loading: false, error })
       },
     )

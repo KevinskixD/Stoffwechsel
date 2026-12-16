@@ -92,6 +92,7 @@ export function StarterKitSettingsPage() {
               .map((a) => ({
                 value: a.id,
                 label: a.active ? articleDisplayLabel(a) : `${articleDisplayLabel(a)} (inaktiv)`,
+                searchText: a.size,
                 data: null,
               }))
 
