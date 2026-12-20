@@ -19,6 +19,13 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '0.1.17',
+    date: '2026-12-20',
+    changes: [
+      { type: 'verbessert', text: 'Etikettenliste: Es gibt jetzt eine Zeile pro Stück statt pro Person – hat jemand mehrere Artikel (oder Menge 2 und mehr), steht der Name entsprechend oft in der Datei, damit jeder Artikel einzeln beschriftet werden kann. Die Spalte „Anzahl“ entfällt.' },
+    ],
+  },
+  {
     version: '0.1.16',
     date: '2026-12-20',
     changes: [

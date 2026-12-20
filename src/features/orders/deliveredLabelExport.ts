@@ -5,59 +5,53 @@ import type { Order } from '../../types/order'
 
 export interface LabelRow {
   name: string
-  articles: string
-  itemCount: number
+  article: string
 }
 
 function articleText(order: Order): string {
   const size = (order.articleSize ?? '').trim()
-  const label = size && !order.articleName.includes(size) ? `${order.articleName} (${size})` : order.articleName
-  return `${order.quantity}× ${label}`
+  return size && !order.articleName.includes(size) ? `${order.articleName} (${size})` : order.articleName
 }
 
 /**
- * One row per person (not per order), so the label printer software — which prints one label per
- * Excel row — produces exactly one name label per person. Leihgaben are never part of a delivery.
- * Orders are grouped by employeeId; employeeName is only the fallback for a missing id.
+ * One row per physical item (an order with quantity 3 yields 3 identical rows), because every
+ * piece gets its own name label and the label printer software prints one label per Excel row.
+ * Sorted by person, then article, so a person's labels are printed together.
+ * Leihgaben are never part of a delivery.
  */
 export function buildLabelRows(orders: Order[]): LabelRow[] {
-  const byPerson = new Map<string, { displayName: string; sortName: string; orders: Order[] }>()
+  const entries: { sortName: string; row: LabelRow; count: number }[] = []
   for (const order of orders) {
     if (order.isLoanIssue) continue
-    const key = order.employeeId || order.employeeName
-    const existing = byPerson.get(key)
-    if (existing) {
-      existing.orders.push(order)
-      continue
-    }
     const { firstName, lastName } = splitEmployeeName(order.employeeName)
-    byPerson.set(key, {
-      displayName: `${firstName} ${lastName}`.trim(),
+    entries.push({
       sortName: order.employeeName,
-      orders: [order],
+      row: { name: `${firstName} ${lastName}`.trim(), article: articleText(order) },
+      count: Math.max(0, Math.floor(order.quantity)),
     })
   }
-  return Array.from(byPerson.values())
-    .sort((a, b) => a.sortName.localeCompare(b.sortName, 'de'))
-    .map((person) => ({
-      name: person.displayName,
-      articles: person.orders.map(articleText).join(', '),
-      itemCount: person.orders.reduce((sum, o) => sum + o.quantity, 0),
-    }))
+  entries.sort(
+    (a, b) => a.sortName.localeCompare(b.sortName, 'de') || a.row.article.localeCompare(b.row.article, 'de'),
+  )
+  return entries.flatMap((entry) => Array.from({ length: entry.count }, () => entry.row))
 }
 
-/** Builds the label list and triggers the browser download; returns how many rows (= people) were written. */
-export async function exportDeliveredLabelList(orders: Order[]): Promise<number> {
+export interface LabelExportResult {
+  labelCount: number
+  personCount: number
+}
+
+/** Builds the label list and triggers the browser download; writes nothing if there is no label. */
+export async function exportDeliveredLabelList(orders: Order[]): Promise<LabelExportResult> {
   const rows = buildLabelRows(orders)
-  if (rows.length === 0) return 0
+  if (rows.length === 0) return { labelCount: 0, personCount: 0 }
 
   const workbook = new ExcelJS.Workbook()
   const ws = workbook.addWorksheet('Etiketten')
   // The first row holds the field names the label printer software offers when connecting the file.
   ws.columns = [
     { header: 'Name', key: 'name', width: 32 },
-    { header: 'Artikel', key: 'articles', width: 70 },
-    { header: 'Anzahl', key: 'itemCount', width: 10 },
+    { header: 'Artikel', key: 'article', width: 50 },
   ]
   ws.getRow(1).font = { bold: true }
   ws.views = [{ state: 'frozen', ySplit: 1 }]
@@ -66,5 +60,5 @@ export async function exportDeliveredLabelList(orders: Order[]): Promise<number>
   const buffer = await workbook.xlsx.writeBuffer()
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
   downloadBlob(blob, `Etiketten-Geliefert-${new Date().toLocaleDateString('sv-SE')}.xlsx`)
-  return rows.length
+  return { labelCount: rows.length, personCount: new Set(rows.map((r) => r.name)).size }
 }

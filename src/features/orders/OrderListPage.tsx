@@ -538,12 +538,12 @@ export function OrderListPage() {
     setLabelExportBusy(true)
     try {
       const snapshot = await getDocs(ordersQuery({ status: deliveredStatus.name }))
-      const count = await exportDeliveredLabelList(snapshot.docs.map((d) => d.data()))
+      const { labelCount, personCount } = await exportDeliveredLabelList(snapshot.docs.map((d) => d.data()))
       showToast(
-        count === 0
+        labelCount === 0
           ? `Keine Bestellungen mit Status "${deliveredStatus.name}" gefunden.`
-          : `Etikettenliste mit ${count} Person(en) exportiert.`,
-        count === 0 ? 'info' : 'success',
+          : `Etikettenliste mit ${labelCount} Etikett(en) für ${personCount} Person(en) exportiert.`,
+        labelCount === 0 ? 'info' : 'success',
       )
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Etikettenliste konnte nicht erstellt werden.', 'error')
@@ -689,7 +689,7 @@ export function OrderListPage() {
                 type="button"
                 onClick={() => void handleExportDeliveredLabelsClick()}
                 disabled={labelExportBusy}
-                title="Exportiert alle Bestellungen mit Status „Geliefert“ als Excel – eine Zeile pro Person, z. B. für den Etikettendrucker."
+                title="Exportiert alle Bestellungen mit Status „Geliefert“ als Excel – eine Zeile pro Stück (Name wiederholt sich bei mehreren Artikeln), z. B. für den Etikettendrucker."
                 className="rounded-lg border border-black/[0.12] px-4 py-2.5 text-[13.5px] font-bold text-gray-900 disabled:opacity-50"
               >
                 Etikettenliste exportieren

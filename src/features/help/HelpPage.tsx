@@ -19,8 +19,9 @@ export function HelpPage() {
         </p>
         <p>
           <strong>Etikettenliste:</strong> In der Bestellliste exportiert „Etikettenliste exportieren“ alle Bestellungen
-          mit dem Status „Geliefert“ als Excel – eine Zeile pro Person mit Name, Artikeln und Anzahl. Die Datei
-          dient als Datenquelle für den Etikettendrucker; Leihgaben sind nicht enthalten, der Status bleibt unverändert.
+          mit dem Status „Geliefert“ als Excel – eine Zeile pro Stück mit Name und Artikel. Hat jemand mehrere
+          Artikel (oder Menge 2 und mehr), steht sein Name entsprechend oft in der Datei. Die Datei dient als
+          Datenquelle für den Etikettendrucker; Leihgaben sind nicht enthalten, der Status bleibt unverändert.
         </p>
         <p>
           <strong>Dienstschuhe:</strong> Artikel mit der Markierung „Dienstschuh“ lösen einen Anspruch von 4 Jahren aus.
