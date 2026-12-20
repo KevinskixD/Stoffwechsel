@@ -11,6 +11,7 @@ const BUTTONS: { key: keyof Omit<OrderListSettings, 'id' | 'updatedAt'>; label: 
   { key: 'showPickupLocationSync', label: 'Abholorte abgleichen' },
   { key: 'showArticleDataSync', label: 'Artikeldaten abgleichen' },
   { key: 'showGenerateBestellFile', label: 'Bestelldatei generieren' },
+  { key: 'showExportDeliveredLabels', label: 'Etikettenliste (Geliefert) exportieren' },
 ]
 
 export function OrderListSettingsPage() {
@@ -33,6 +34,7 @@ export function OrderListSettingsPage() {
       showPickupLocationSync: form.showPickupLocationSync,
       showArticleDataSync: form.showArticleDataSync,
       showGenerateBestellFile: form.showGenerateBestellFile,
+      showExportDeliveredLabels: form.showExportDeliveredLabels,
     })
     showToast('Gespeichert.', 'success')
   }

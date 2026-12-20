@@ -48,6 +48,7 @@ import {
   returnLoanOrder,
   FETCH_LIMIT,
 } from './api'
+import { exportDeliveredLabelList } from './deliveredLabelExport'
 import { useOrders } from './hooks'
 
 const PAGE_SIZE = 25
@@ -108,6 +109,7 @@ export function OrderListPage() {
   const [bestellMailOrders, setBestellMailOrders] = useState<Order[] | null>(null)
   const [missingMatrixArticles, setMissingMatrixArticles] = useState<MatrixMismatch[]>([])
   const [bestellBusy, setBestellBusy] = useState(false)
+  const [labelExportBusy, setLabelExportBusy] = useState(false)
   const [pendingNameSync, setPendingNameSync] = useState<{ id: string; employeeName: string }[] | null>(null)
   const [pendingPickupLocationSync, setPendingPickupLocationSync] = useState<
     { id: string; pickupLocationName: string }[] | null
@@ -527,6 +529,29 @@ export function OrderListPage() {
     )
   }
 
+  async function handleExportDeliveredLabelsClick() {
+    const deliveredStatus = allOrderStatuses.find((s) => hasOrderStatusSemanticKey(s, 'delivered'))
+    if (!deliveredStatus) {
+      showToast('Kein Status mit der Rolle „Geliefert“ gefunden. Siehe Einstellungen → Bestellstatus.', 'error')
+      return
+    }
+    setLabelExportBusy(true)
+    try {
+      const snapshot = await getDocs(ordersQuery({ status: deliveredStatus.name }))
+      const count = await exportDeliveredLabelList(snapshot.docs.map((d) => d.data()))
+      showToast(
+        count === 0
+          ? `Keine Bestellungen mit Status "${deliveredStatus.name}" gefunden.`
+          : `Etikettenliste mit ${count} Person(en) exportiert.`,
+        count === 0 ? 'info' : 'success',
+      )
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Etikettenliste konnte nicht erstellt werden.', 'error')
+    } finally {
+      setLabelExportBusy(false)
+    }
+  }
+
   function handleSyncEmployeeNamesClick() {
     const employeeById = new Map(employees.map((e) => [e.id, e]))
     const mismatches = filtered
@@ -657,6 +682,17 @@ export function OrderListPage() {
                 className="rounded-lg border border-black/[0.12] px-4 py-2.5 text-[13.5px] font-bold text-gray-900 disabled:opacity-50"
               >
                 Bestelldatei generieren
+              </button>
+            ) : null}
+            {buttonSettings.showExportDeliveredLabels ? (
+              <button
+                type="button"
+                onClick={() => void handleExportDeliveredLabelsClick()}
+                disabled={labelExportBusy}
+                title="Exportiert alle Bestellungen mit Status „Geliefert“ als Excel – eine Zeile pro Person, z. B. für den Etikettendrucker."
+                className="rounded-lg border border-black/[0.12] px-4 py-2.5 text-[13.5px] font-bold text-gray-900 disabled:opacity-50"
+              >
+                Etikettenliste exportieren
               </button>
             ) : null}
             <button

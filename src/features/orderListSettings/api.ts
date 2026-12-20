@@ -12,6 +12,7 @@ export function defaultOrderListSettings(): OrderListSettings {
     showPickupLocationSync: true,
     showArticleDataSync: true,
     showGenerateBestellFile: true,
+    showExportDeliveredLabels: true,
     updatedAt: new Date(),
   }
 }
@@ -26,6 +27,8 @@ function fromSnapshot(data: Record<string, unknown> | undefined): OrderListSetti
     showPickupLocationSync: (data.showPickupLocationSync as boolean | undefined) ?? defaults.showPickupLocationSync,
     showArticleDataSync: (data.showArticleDataSync as boolean | undefined) ?? defaults.showArticleDataSync,
     showGenerateBestellFile: (data.showGenerateBestellFile as boolean | undefined) ?? defaults.showGenerateBestellFile,
+    showExportDeliveredLabels:
+      (data.showExportDeliveredLabels as boolean | undefined) ?? defaults.showExportDeliveredLabels,
     updatedAt: new Date(),
   }
 }
@@ -42,7 +45,12 @@ export function subscribeOrderListSettings(onChange: (settings: OrderListSetting
 export async function saveOrderListSettings(
   patch: Pick<
     OrderListSettings,
-    'showExcelImport' | 'showEmployeeNameSync' | 'showPickupLocationSync' | 'showArticleDataSync' | 'showGenerateBestellFile'
+    | 'showExcelImport'
+    | 'showEmployeeNameSync'
+    | 'showPickupLocationSync'
+    | 'showArticleDataSync'
+    | 'showGenerateBestellFile'
+    | 'showExportDeliveredLabels'
   >,
 ): Promise<void> {
   await setDoc(settingsRef(), { ...patch, updatedAt: serverTimestamp() }, { merge: true })

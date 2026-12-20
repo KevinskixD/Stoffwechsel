@@ -18,6 +18,11 @@ export function HelpPage() {
           trotzdem übernommen.
         </p>
         <p>
+          <strong>Etikettenliste:</strong> In der Bestellliste exportiert „Etikettenliste exportieren“ alle Bestellungen
+          mit dem Status „Geliefert“ als Excel – eine Zeile pro Person mit Name, Artikeln und Anzahl. Die Datei
+          dient als Datenquelle für den Etikettendrucker; Leihgaben sind nicht enthalten, der Status bleibt unverändert.
+        </p>
+        <p>
           <strong>Dienstschuhe:</strong> Artikel mit der Markierung „Dienstschuh“ lösen einen Anspruch von 4 Jahren aus.
           In der Mitarbeiterliste siehst du pro Person die letzte Bestellung und den nächsten Anspruch (Bestelldatum
           + 4 Jahre). Umtausch-Bestellungen zählen nicht. Bestellst du früher, erscheint nur eine Warnung.

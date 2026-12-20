@@ -7,5 +7,6 @@ export interface OrderListSettings {
   showPickupLocationSync: boolean
   showArticleDataSync: boolean
   showGenerateBestellFile: boolean
+  showExportDeliveredLabels: boolean
   updatedAt: Date
 }

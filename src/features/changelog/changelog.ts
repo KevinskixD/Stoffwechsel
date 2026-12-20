@@ -19,6 +19,13 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '0.1.16',
+    date: '2026-12-20',
+    changes: [
+      { type: 'neu', text: 'Bestellliste: „Etikettenliste exportieren“ erzeugt eine Excel-Datei mit allen gelieferten Bestellungen – eine Zeile pro Person (Name, Artikel, Anzahl), z. B. als Datenquelle für den Etikettendrucker. Der Button lässt sich unter „Aktionsbuttons“ ausblenden.' },
+    ],
+  },
+  {
     version: '0.1.15',
     date: '2026-12-16',
     changes: [
