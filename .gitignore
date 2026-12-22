@@ -33,3 +33,7 @@ dist-ssr
 # Codex-Hooks (enthalten absolute lokale Pfade)
 .codex/hooks.json
 .codex/hooks/
+
+# Service-Account-Schlüssel des lokalen Backups (niemals committen)
+service-account*.json
+*firebase-adminsdk*.json

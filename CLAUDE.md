@@ -245,6 +245,13 @@ rules are repeated here so they are never missed.
   per row
 - `mapRowToDoc` maps a validated row to the Firestore document shape
 
+### Lokales Wochen-Backup (`scripts/backup/`)
+
+Eigenständiges Node-Skript mit eigener `package.json` (`firebase-admin` bewusst **nicht** in der
+App-`package.json`), das per launchd freitags ein Backup im App-Exportformat in einen lokalen
+OneDrive-Ordner schreibt. Neue Collections müssen dort zusätzlich zu `backup/api.ts` ergänzt werden;
+Details und Einrichtung in `scripts/backup/README.md`.
+
 ### Known accepted risk
 
 The `xlsx` (SheetJS) dependency has two unpatched advisories (prototype pollution, ReDoS) with no

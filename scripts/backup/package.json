@@ -1,0 +1,10 @@
+{
+  "name": "stoffwechsel-backup",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Wöchentliches lokales Firestore-Backup (läuft außerhalb der App, eigene Abhängigkeiten)",
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}
