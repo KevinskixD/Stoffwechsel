@@ -37,3 +37,8 @@ dist-ssr
 # Service-Account-Schlüssel des lokalen Backups (niemals committen)
 service-account*.json
 *firebase-adminsdk*.json
+
+# API secret values / emulator overrides are never tracked.
+functions/.secret.local
+functions/.env*
+functions/*.pem

@@ -74,3 +74,6 @@ Das npm-Paket `xlsx` (SheetJS) hat zwei bekannte, ungepatchte Advisories (Protot
 ReDoS) ohne verfügbaren Fix über npm. Da Excel-Dateien ausschließlich vom Bekleidungsreferenten
 selbst hochgeladen werden (vertrauenswürdige Eingabe, kein Fremdzugriff), ist das Risiko in diesem
 Kontext gering, aber bei zukünftigen Änderungen im Blick zu behalten.
+
+## Optionale Bestell-API
+Eine separat aktivierbare HTTPS-Schnittstelle für Bestell-Assistenten befindet sich unter [functions/README.md](functions/README.md). Sie ist nicht Teil des normalen Hosting-Deployments.

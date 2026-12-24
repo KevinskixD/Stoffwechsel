@@ -19,6 +19,13 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '0.1.18',
+    date: '2026-12-24',
+    changes: [
+      { type: 'neu', text: 'Vorbereitung einer separat aktivierbaren Bestell-API: aktive Mitarbeiter und Artikel suchen und reguläre Bestellungen mit Verlauf und Lagerbestand erfassen. Die Schnittstelle ist noch nicht produktiv aktiviert.' },
+    ],
+  },
+  {
     version: '0.1.17',
     date: '2026-12-20',
     changes: [

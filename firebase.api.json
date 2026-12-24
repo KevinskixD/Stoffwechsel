@@ -1,0 +1,9 @@
+{
+  "functions": {
+    "source": "functions",
+    "codebase": "order-api",
+    "runtime": "nodejs22",
+    "ignore": ["node_modules", ".git", "*.local", "test", "**/*.test.js"],
+    "predeploy": ["npm --prefix \"$RESOURCE_DIR\" test"]
+  }
+}
