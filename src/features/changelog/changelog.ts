@@ -19,6 +19,42 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '0.1.22',
+    date: '2026-12-24',
+    changes: [
+      { type: 'fix', text: 'Bestell-API: Deployment-Befehl auf den separaten Firebase-Codebase order-api abgestimmt; Dokumentation korrigiert.' },
+    ],
+  },
+  {
+    version: '0.1.21',
+    date: '2026-12-24',
+    changes: [
+      { type: 'hinweis', text: 'Bestell-API: Betriebs-, Sicherheits- und Entwicklerdokumentation aktualisiert; getrennte Bereitstellung im Blaze-Tarif und sichere Anbindung beschrieben.' },
+    ],
+  },
+  {
+    version: '0.1.20',
+    date: '2026-12-24',
+    changes: [
+      { type: 'fix', text: 'Bestell-API: Laufzeit auf Node.js 24 LTS abgestimmt, damit alle Firebase-Abhängigkeiten die unterstützte Node-Version verwenden. Strenge Versionsprüfung im API-CI.' },
+    ],
+  },
+  {
+    version: '0.1.19',
+    date: '2026-12-24',
+    changes: [
+      { type: 'fix', text: 'Bestell-API: Uneindeutige Mitarbeitenden-Namen und zu kurze Suchbegriffe werden abgewiesen. Dienstkontokonfiguration, datensparsame Fehlerprotokollierung und Ausschluss von Schlüsseldateien wurden abgesichert.' },
+      { type: 'verbessert', text: 'Zusätzliche automatisierte Tests für Bestell-API, Lagerbestand und Schutz vor doppelter Bestellung. Die API ist weiterhin nicht produktiv aktiviert.' },
+    ],
+  },
+  {
+    version: '0.1.18',
+    date: '2026-12-24',
+    changes: [
+      { type: 'neu', text: 'Vorbereitung einer separat aktivierbaren Bestell-API: aktive Mitarbeiter und Artikel suchen und reguläre Bestellungen mit Verlauf und Lagerbestand erfassen. Die Schnittstelle ist noch nicht produktiv aktiviert.' },
+    ],
+  },
+  {
     version: '0.1.17',
     date: '2026-12-20',
     changes: [

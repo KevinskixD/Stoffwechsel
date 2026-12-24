@@ -5,7 +5,8 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 ## Git-Versionierung
 
 Jeder Commit und jeder Push erhält einen SemVer-Git-Tag (`vX.Y.Z`). Vor dem Commit wird die
-identische Version in `package.json` und `package-lock.json` gesetzt; der Changelog-Eintrag für
+identische Version in `package.json` und `package-lock.json` sowie in beiden entsprechenden
+Dateien in `functions/` gesetzt; der Changelog-Eintrag für
 diese Version wird an den Anfang von `src/features/changelog/changelog.ts` gestellt. Der Tag
 zeigt auf genau den Commit, der diese Version enthält, und wird zusammen mit dem Commit gepusht
 (`git push origin <branch> --follow-tags`). Keine Versionsnummern oder Tags überspringen bzw.
@@ -17,6 +18,7 @@ Uniformverwaltung: web tool for uniform ordering/inventory management, replacing
 workflow for a single clothing officer (Bekleidungsreferent). React (Vite) + TypeScript, Firestore
 as the only datastore, `xlsx` for client-side Excel import. Access is gated by Firebase
 Authentication (Google Sign-In) restricted to a single authorized account; no multi-user support.
+A separately deployed, token-authenticated order API supports an authorized assistant.
 
 ## Commands
 
@@ -26,7 +28,8 @@ Authentication (Google Sign-In) restricted to a single authorized account; no mu
 - `npm run lint` — oxlint (see `.oxlintrc.json`; `react/rules-of-hooks` is an error, not just a warning)
 - `npm run preview` — preview a production build
 
-No test runner is configured in this repo.
+The frontend has no test runner. The separate `functions/` package has Node tests and a
+Firestore/Functions-emulator integration test (see `functions/README.md`).
 
 ### Firestore setup (required before `npm run dev` works)
 
@@ -84,10 +87,8 @@ each release, raise `package.json`'s version and prepend clear user-facing notes
 Cross-cutting reusable pieces live in `src/shared/`:
 - `shared/components` — table, search, pagination, filters, badges used by every list page
 - `shared/hooks/useFirestoreQuery` — subscribes to a `Query` via `onSnapshot`; on query error
-  (e.g. missing composite index) it sets `data: []` **silently** — an empty list can mean "no
-  results" or "the query failed," so a blank list page after adding/changing a `where`+`orderBy`
-  combination is a strong signal to check the browser console for a Firestore index error
-  before assuming a logic bug
+  (e.g. missing composite index) it sets `data: []` and exposes `error` while logging to the
+  console. Handle `error` explicitly in the list rather than mistaking a failed query for no data.
 - `shared/import` — the generic Excel import wizard (Upload → Mapping → Preview → Commit),
   parametrized per entity via `ImportEntityConfig<T, P>` (`shared/import/types.ts`)
 
@@ -112,7 +113,7 @@ automatic single-field kind). Composite indexes must be added to `firestore.inde
 deployed — they are not created implicitly. When adding a new `active`-filtered query, or a new
 `where`+`orderBy` combination on any collection, add the matching entry to
 `firestore.indexes.json` and deploy it, or the "active only" branch will fail with
-`FAILED_PRECONDITION` and silently render an empty list (see `useFirestoreQuery` note above).
+`FAILED_PRECONDITION` (see `useFirestoreQuery` error handling above).
 
 `orders` has no `active` field; `ordersQuery` (`src/features/orders/api.ts`) instead composes
 optional `where` clauses (employeeId, articleId, status, date range) plus a fixed
@@ -138,6 +139,50 @@ derived from a single source (Firestore rules can't read app env vars), so chang
 other silently breaks either the sign-in UX (client accepts, server rejects every read/write) or
 the access boundary (client blocks an account the rules would actually still deny — less risky, but
 still a drift bug worth avoiding).
+
+### Assistant order API (Firebase Cloud Functions v2)
+
+`functions/` is a separate Node.js 24 LTS service (minimum 24.12 for dependencies), not part
+of the Vite bundle. See `functions/README.md` for the HTTP contract, emulator fixtures and
+deployment / credential rotation runbook.
+
+- `functions/index.js` exposes `orderApi` in `europe-west1`; `api.js` validates/authenticates
+  requests and `repository.js` owns the Admin SDK Firestore transaction. Only three POST routes:
+  `/v1/employees/search`, `/v1/articles/search`, `/v1/orders`. No arbitrary Firestore access,
+  updates/deletes, emails or supplier submissions.
+- Every caller uses HTTPS and a 256-bit bearer token (64 lowercase hex characters); the server
+  gets **only its SHA-256 digest** from Secret Manager (`ORDER_API_TOKEN_SHA256`). Never put a
+  raw token or credential in Git, Vite, URLs, chat, logs or shell history. Keep it in the authorized
+  server-side client's secret store; no token in browser code.
+- The Function is publicly reachable at the network layer, but authenticates every request before
+  data access. Its dedicated `stoffwechsel-order-api@<project-id>.iam.gserviceaccount.com` account
+  must use `roles/datastore.user` (database-wide; Admin SDK bypasses Firestore rules) and Secret
+  Accessor **only for its digest secret**. No downloadable service-account keys or default account.
+  Keep CORS off and errors sanitized; don't log request data, tokens, or employee information.
+- Active people/articles only; ambiguous employee names have no selectable ID and are rejected
+  even if an ID is supplied. Refine searches or use the manual form when uncertain. Exact size when
+  supplied; never choose uncertain matches automatically. Loan issues and Dienstschuhe stay manual.
+- Creation writes the order, audit entry and inventory adjustment together in one transaction
+  (no standalone client-side increment). Server resolves snapshots/status/pickup location and
+  uses today's date in Europe/Vienna. Negative stock requires explicit confirmation. Use stable
+  `Idempotency-Key` on retries with the same payload; metadata resides in order history, so backups
+  include it. Preserve this on history/backup schema changes. Keep both order creation paths
+  consistent on status semantics, stock and snapshots; test both when these contracts change.
+- Separate Firebase config: `firebase.api.json` (production), `firebase.emulator.json` (local only,
+  deploy blocked). Keep normal Hosting deployment unchanged. Use Node 24 for
+  `npm ci --prefix functions --engine-strict`, `npm test --prefix functions`; integration testing
+  uses only the `demo-stoffwechsel-order-api` emulator project per runbook.
+- Production requires Blaze, dedicated IAM/Secret configuration and explicit owner approval.
+  Deploy only with `firebase deploy --config firebase.api.json --only functions:order-api:orderApi --project uniformverwaltung-lieboch`.
+  Verify deployed runtime/account, restricted secret access, 401 without a valid token and a
+  non-mutating authorized request before offering access. Never create real test orders without
+  explicit approval. `minInstances: 0`, `maxInstances: 1`, concurrency 5, timeout 30s and memory
+  256MiB limit resource use, not spend; monitor billing/budget alerts.
+- Security maintenance: review API/frontend dependency advisories, tests, Firestore rules, IAM
+  (including secret access and absence of key files), runtime/resource configuration, sanitized logs,
+  and auth rejection periodically and after changes. Report meaningful findings without including
+  credentials or personal data; rotate token/redeploy or disable access if compromised, with owner
+  approval. Do not blanket-run `npm audit fix --force`.
 
 ### Authentication gate
 
@@ -174,7 +219,7 @@ Article's `pickupLocationId`) reuse the same idiom as an inline `<select>` inste
 
 ### Order history (audit log)
 
-`src/features/orderHistory/` logs every order create/edit/status-change as an immutable entry
+`src/features/orderHistory/` logs every order create/edit/status-change as an application-level append-only entry
 (`OrderHistoryEntry`) in its own `orderHistory` collection — shown at `/orders/history`. Each
 order-mutating function in `orders/api.ts` fetches its own "before" snapshot internally (via
 `getOrder`/`getDocs`) rather than requiring callers to pass prior state, so adding a new mutation
@@ -189,10 +234,11 @@ once on each of the two linked orders — see "Order-to-order exchange" below.
 
 `Article.trackInventory`/`inventoryQuantity` follow the same toggle+value convention as
 `hasDeductible`/`deductibleAmount` (zeroed in `createArticle`/`updateArticle` when the toggle is
-off). The stock count only ever moves through `adjustArticleInventory` in `articles/api.ts` — a
+off). Frontend order mutations move stock through `adjustArticleInventory` in `articles/api.ts` — a
 relative-delta helper built on Firestore's atomic `increment()` — called from every order-mutating
 function in `orders/api.ts` (`createOrder`, `updateOrder`, `updateOrderQuantity`, `deleteOrder`,
-`deleteOrders`, `exchangeOrder`) that touches `articleId`/`quantity`. Two things to know before
+`deleteOrders`, `exchangeOrder`) that touches `articleId`/`quantity`. The assistant order API instead updates stock atomically
+within its order-creation transaction. Two things to know before
 touching this:
 - The Excel bulk order import (`shared/import`, `orderImportConfig.ts`) writes order docs directly
   and bypasses `orders/api.ts` entirely, so imported orders **do not** adjust inventory — a

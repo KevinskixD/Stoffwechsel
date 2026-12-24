@@ -8,6 +8,7 @@ Uniformverwaltung: web tool for uniform ordering/inventory management, replacing
 workflow for a single clothing officer (Bekleidungsreferent). React (Vite) + TypeScript, Firestore
 as the only datastore, `xlsx` for client-side Excel import. Access is gated by Firebase
 Authentication (Google Sign-In) restricted to a single authorized account; no multi-user support.
+A separately deployed, token-authenticated order API supports an authorized assistant.
 
 ## Commands
 
@@ -19,7 +20,8 @@ Authentication (Google Sign-In) restricted to a single authorized account; no mu
 - `npm run lint` — oxlint (see `.oxlintrc.json`; `react/rules-of-hooks` is an error, not just a warning)
 - `npm run preview` — preview a production build
 
-No test runner is configured in this repo.
+The frontend has no test runner. The separate `functions/` package has Node tests and a
+Firestore/Functions-emulator integration test (see `functions/README.md`).
 
 ### Firestore setup (required before `npm run dev` works)
 
@@ -32,21 +34,19 @@ No test runner is configured in this repo.
    firebase deploy --only firestore:rules --project <project-id>
    firebase deploy --only firestore:indexes --project <project-id>
    ```
-4. The seven default order statuses ("Zu Bestellen", "Bestellt", "Geliefert", "Informiert",
-   "Abgeholt", "Umtausch", "Abgeschlossen") are seeded automatically on first run if the
-   `orderStatuses` collection is empty (`src/firebase/seed.ts`) — race-safe via a transaction
-   against an `appMeta/seed` marker doc, so two overlapping first-runs (two tabs, a dev
-   reload racing an in-flight write) can't double-seed. `appMeta` is internal bookkeeping and
-   is deliberately excluded from backups.
+4. The eight default order statuses ("Zu Bestellen", "Ausgegeben", "Bestellt", "Geliefert",
+   "Informiert", "Abgeholt", "Umtausch", "Abgeschlossen") are seeded automatically by
+   `src/firebase/seed.ts`; the reserved `issued` status "Ausgegeben" is created even for existing
+   installations and is reserved for loan issues. Seeding is race-safe via a transaction against
+   an `appMeta/seed` marker doc. `appMeta` is internal bookkeeping excluded from backups.
 
 ## Workflow
 
 ### Git-Versionierung
 
-Jeder Release-Commit (`feat`/`fix`, also alles mit Anwendernutzen) und sein Push erhält einen
-SemVer-Git-Tag (`vX.Y.Z`). Rein interne `chore`-/`docs`-Commits (Tooling, Hooks, CI, Doku) bekommen
-weder Versionssprung noch Changelog-Eintrag noch Tag. Vor einem Release-Commit wird die
-identische Version in `package.json` und `package-lock.json` gesetzt; der Changelog-Eintrag für
+Jeder Commit und jeder Push erhält einen SemVer-Git-Tag (`vX.Y.Z`). Vor dem Commit wird die
+identische Version in `package.json` und `package-lock.json` sowie in beiden entsprechenden
+Dateien in `functions/` gesetzt; der Changelog-Eintrag für
 diese Version wird an den Anfang von `src/features/changelog/changelog.ts` gestellt. Der Tag
 zeigt auf genau den Commit, der diese Version enthält, und wird zusammen mit dem Commit gepusht
 (`git push origin <branch> --follow-tags`). Keine Versionsnummern oder Tags überspringen bzw.
@@ -97,10 +97,8 @@ a batch UI over the existing single-order pipeline.
 Cross-cutting reusable pieces live in `src/shared/`:
 - `shared/components` — table, search, pagination, filters, badges used by every list page
 - `shared/hooks/useFirestoreQuery` — subscribes to a `Query` via `onSnapshot`; on query error
-  (e.g. missing composite index) it sets `data: []` **silently** — an empty list can mean "no
-  results" or "the query failed," so a blank list page after adding/changing a `where`+`orderBy`
-  combination is a strong signal to check the browser console for a Firestore index error
-  before assuming a logic bug
+  (e.g. missing composite index) it sets `data: []` and exposes `error` while logging to the
+  console. Handle `error` explicitly in the list rather than mistaking a failed query for no data.
 - `shared/hooks/useUrlFilters` — list pages keep filters/search/sort in the URL query string (only
   non-default values) and remember the last view per session; forms navigate back with
   `listPath('/orders')` instead of a bare path so the filtered view survives save/cancel.
@@ -132,7 +130,7 @@ automatic single-field kind). Composite indexes must be added to `firestore.inde
 deployed — they are not created implicitly. When adding a new `active`-filtered query, or a new
 `where`+`orderBy` combination on any collection, add the matching entry to
 `firestore.indexes.json` and deploy it, or the "active only" branch will fail with
-`FAILED_PRECONDITION` and silently render an empty list (see `useFirestoreQuery` note above).
+`FAILED_PRECONDITION` (see `useFirestoreQuery` error handling above).
 
 `orders` has no `active` field; `ordersQuery` (`src/features/orders/api.ts`) instead composes
 optional `where` clauses (employeeId, articleId, status, date range) plus a fixed
@@ -159,6 +157,50 @@ derived from a single source (Firestore rules can't read app env vars), so chang
 other silently breaks either the sign-in UX (client accepts, server rejects every read/write) or
 the access boundary (client blocks an account the rules would actually still deny — less risky, but
 still a drift bug worth avoiding).
+
+### Assistant order API (Firebase Cloud Functions v2)
+
+`functions/` is a separate Node.js 24 LTS service (minimum 24.12 for dependencies), not part
+of the Vite bundle. See `functions/README.md` for the HTTP contract, emulator fixtures and
+deployment / credential rotation runbook.
+
+- `functions/index.js` exposes `orderApi` in `europe-west1`; `api.js` validates/authenticates
+  requests and `repository.js` owns the Admin SDK Firestore transaction. Only three POST routes:
+  `/v1/employees/search`, `/v1/articles/search`, `/v1/orders`. No arbitrary Firestore access,
+  updates/deletes, emails or supplier submissions.
+- Every caller uses HTTPS and a 256-bit bearer token (64 lowercase hex characters); the server
+  gets **only its SHA-256 digest** from Secret Manager (`ORDER_API_TOKEN_SHA256`). Never put a
+  raw token or credential in Git, Vite, URLs, chat, logs or shell history. Keep it in the authorized
+  server-side client's secret store; no token in browser code.
+- The Function is publicly reachable at the network layer, but authenticates every request before
+  data access. Its dedicated `stoffwechsel-order-api@<project-id>.iam.gserviceaccount.com` account
+  must use `roles/datastore.user` (database-wide; Admin SDK bypasses Firestore rules) and Secret
+  Accessor **only for its digest secret**. No downloadable service-account keys or default account.
+  Keep CORS off and errors sanitized; don't log request data, tokens, or employee information.
+- Active people/articles only; ambiguous employee names have no selectable ID and are rejected
+  even if an ID is supplied. Refine searches or use the manual form when uncertain. Exact size when
+  supplied; never choose uncertain matches automatically. Loan issues and Dienstschuhe stay manual.
+- Creation writes the order, audit entry and inventory adjustment together in one transaction
+  (no standalone client-side increment). Server resolves snapshots/status/pickup location and
+  uses today's date in Europe/Vienna. Negative stock requires explicit confirmation. Use stable
+  `Idempotency-Key` on retries with the same payload; metadata resides in order history, so backups
+  include it. Preserve this on history/backup schema changes. Keep both order creation paths
+  consistent on status semantics, stock and snapshots; test both when these contracts change.
+- Separate Firebase config: `firebase.api.json` (production), `firebase.emulator.json` (local only,
+  deploy blocked). Keep normal Hosting deployment unchanged. Use Node 24 for
+  `npm ci --prefix functions --engine-strict`, `npm test --prefix functions`; integration testing
+  uses only the `demo-stoffwechsel-order-api` emulator project per runbook.
+- Production requires Blaze, dedicated IAM/Secret configuration and explicit owner approval.
+  Deploy only with `firebase deploy --config firebase.api.json --only functions:order-api:orderApi --project uniformverwaltung-lieboch`.
+  Verify deployed runtime/account, restricted secret access, 401 without a valid token and a
+  non-mutating authorized request before offering access. Never create real test orders without
+  explicit approval. `minInstances: 0`, `maxInstances: 1`, concurrency 5, timeout 30s and memory
+  256MiB limit resource use, not spend; monitor billing/budget alerts.
+- Security maintenance: review API/frontend dependency advisories, tests, Firestore rules, IAM
+  (including secret access and absence of key files), runtime/resource configuration, sanitized logs,
+  and auth rejection periodically and after changes. Report meaningful findings without including
+  credentials or personal data; rotate token/redeploy or disable access if compromised, with owner
+  approval. Do not blanket-run `npm audit fix --force`.
 
 ### Authentication gate
 
@@ -217,8 +259,8 @@ rules are repeated here so they are never missed.
 
 - `docs/claude/orders-inventory-loans.md` — inventory tracking, loan issue/return (Leihgabe),
   order-to-order exchange (Umtausch), Bestellmail text.
-  - Stock only moves through `adjustArticleInventory` (called from the order-mutating functions in
-    `orders/api.ts`); the Excel order import bypasses it on purpose.
+  - Frontend mutations in `orders/api.ts` call `adjustArticleInventory`; the assistant API updates
+    stock in its own atomic transaction. The Excel order import bypasses stock changes on purpose.
   - `affectsInventory(order)` gates every restock; `returnLoanOrder()` is the only place that sets
     `returnedDate`. The "Retourniert" badge is client-side only, not a stored status.
   - `exchangeOrder` is the only order-to-order FK; `OrderForm` must resubmit the four exchange
@@ -265,6 +307,14 @@ upgrades; do **not** run `npm audit fix --force`, its suggested fixes are major 
   The browser build uses WebChannel; the production bundle contains no `grpc-js` (checked in `dist/`).
 - `uuid` < 11.1.1 (via `exceljs`): the bounds-check bug affects v3/v5/v6 with a caller-supplied
   buffer; `exceljs` only calls `uuid.v4()` without a buffer.
+- `unzipper` via `exceljs`: Zip Slip on Node filesystem extraction; the frontend uses browser
+  workbook load/writeBuffer, never filesystem extraction.
+- `websocket-driver` via the Firebase Database dependency: issues in the Node WebSocket server;
+  the app is a Firestore browser client, not a WebSocket server.
+- API package: `npm audit --prefix functions --omit=dev` reports a moderate UUID dependency
+  chain (no high/critical findings as of 2026-12-24); recheck affected call sites and supported
+  Firebase Admin upgrades on recurring security reviews.
+
 
 ### Two Excel libraries, different jobs
 
@@ -275,7 +325,8 @@ cells — not interchangeable with `xlsx` for that job.
 
 ### Deployment (Firebase Hosting)
 
-Live unter `https://uniformverwaltung-lieboch.web.app` (Spark-Tarif). Deploy:
+Live unter `https://uniformverwaltung-lieboch.web.app` (Blaze-Tarif). Normaler Hosting-Deploy
+(ohne Bestell-API):
 ```
 npm run build
 firebase deploy --only firestore:rules,firestore:indexes,hosting --project uniformverwaltung-lieboch
