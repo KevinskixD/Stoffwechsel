@@ -1,6 +1,6 @@
 # Stoffwechsel – Bestell-API (v1)
 
-Separater, serverseitiger HTTPS-Endpunkt für einen autorisierten Bestell-Assistenten. Keine Änderung der bestehenden Firebase-Authentifizierung, Firestore-Regeln, Hosting-Seite oder Lieferantenprozesse. **Noch nicht produktiv aktiviert.** Die API kann nur aktive Personen/Artikel suchen und reguläre Bestellungen erfassen. Sie bietet keinen generischen Datenbankzugriff.
+Separater, serverseitiger HTTPS-Endpunkt für einen autorisierten Bestell-Assistenten. Keine Änderung der bestehenden Firebase-Authentifizierung, Firestore-Regeln, Hosting-Seite oder Lieferantenprozesse. **Separat bereitstellbar; den tatsächlichen Deployment-Stand in der Firebase Console prüfen.** Die API kann nur aktive Personen/Artikel suchen und reguläre Bestellungen erfassen. Sie bietet keinen generischen Datenbankzugriff.
 
 ## Verwendung
 

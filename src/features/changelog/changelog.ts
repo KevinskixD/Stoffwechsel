@@ -19,6 +19,13 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '0.1.21',
+    date: '2026-12-24',
+    changes: [
+      { type: 'hinweis', text: 'Bestell-API: Betriebs-, Sicherheits- und Entwicklerdokumentation aktualisiert; getrennte Bereitstellung im Blaze-Tarif und sichere Anbindung beschrieben.' },
+    ],
+  },
+  {
     version: '0.1.20',
     date: '2026-12-24',
     changes: [
