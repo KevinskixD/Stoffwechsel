@@ -16,7 +16,7 @@ function fixture() {
     collection(path) {
       return {
         doc: (id) => path + '/' + id,
-        where: () => ({ path, limit: () => ({ get: async () => list(path) }) }),
+        where: () => ({ path, limit: () => ({ path, get: async () => list(path) }) }),
       }
     },
     async runTransaction(fn) {
@@ -72,4 +72,14 @@ test('failed validation creates no order or audit and cannot consume stock', asy
   const next = await dispatch({ ...request, body: { ...request.body, quantity: 3, confirmNegativeStock: true } }, digest, repository)
   assert.equal(next.status, 201)
   assert.equal(records.get('articles/polo').inventoryQuantity, -1)
+})
+
+test('duplicate active names reject even an explicitly supplied employee ID', async () => {
+  const { records, repository } = fixture()
+  records.set('employees/duplicate', { ...records.get('employees/person'), personnelNumber: 'private' })
+  const result = await dispatch(request, digest, repository)
+  assert.equal(result.status, 409)
+  assert.equal(result.body.error, 'ambiguous_employee')
+  assert.equal(records.size, 4)
+  assert.equal(records.get('articles/polo').inventoryQuantity, 2)
 })

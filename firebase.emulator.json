@@ -1,0 +1,56 @@
+{
+  "functions": {
+    "source": "functions",
+    "codebase": "order-api",
+    "runtime": "nodejs22",
+    "ignore": [
+      "node_modules",
+      ".git",
+      "*.local",
+      "test",
+      "**/*.test.js",
+      ".env*",
+      "**/.env*",
+      ".secret*",
+      "**/.secret*",
+      "*.pem",
+      "**/*.pem",
+      "*.key",
+      "**/*.key",
+      "service-account*.json",
+      "**/service-account*.json",
+      "*firebase-adminsdk*.json",
+      "**/*firebase-adminsdk*.json",
+      "**/credentials.json",
+      "**/serviceAccountKey.json",
+      "integration",
+      "credentials.json",
+      "serviceAccountKey.json",
+      "*.p12",
+      "**/*.p12",
+      "*.pfx",
+      "**/*.pfx"
+    ],
+    "predeploy": [
+      "node -e \"throw new Error('Emulator config is not for deployment')\""
+    ]
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8089
+    },
+    "functions": {
+      "host": "127.0.0.1",
+      "port": 5009
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
+  }
+}

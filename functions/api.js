@@ -74,14 +74,52 @@ function matches(query, ...fields) {
 
 const RESULT_LIMIT = 20
 
+// One meaningful token of at least two letters/digits, not just punctuation.
+function parseQuery(value) {
+  const query = string(value, 2, 120, 'Suchbegriff')
+  if (!query.split(/[\s,()]+/).some((term) => (term.match(/[\p{L}\p{N}]/gu) ?? []).length >= 2)) {
+    throw new ApiError(400, 'invalid_input', 'Suchbegriff ist ungültig.')
+  }
+  return query
+}
+
+export function employeeNameKey({ firstName, lastName }) {
+  return JSON.stringify([normalize(firstName, true).trim(), normalize(lastName, true).trim()])
+}
+
+export const DEDICATED_ACCOUNT_PATTERN = /^stoffwechsel-order-api@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com$/
+
+export function isDedicatedServiceAccount(value) {
+  return typeof value === 'string' && DEDICATED_ACCOUNT_PATTERN.test(value)
+}
+
+const KNOWN_PATHS = new Set(['/v1/employees/search', '/v1/articles/search', '/v1/orders'])
+// Whitelist gRPC status codes: do not log error messages, stack traces, IDs, or arbitrary request paths.
+export function safeErrorDetails(path, error) {
+  const code = error?.code
+  return {
+    route: KNOWN_PATHS.has(path) ? path : 'unknown',
+    category: Number.isInteger(code) && code >= 1 && code <= 16 ? 'firestore' : 'internal',
+    ...(Number.isInteger(code) && code >= 1 && code <= 16 ? { code } : {}),
+  }
+}
+
 function results(items, query, test, project) {
   const found = items.filter((item) => item.active === true && test(item, query))
   return { results: found.slice(0, RESULT_LIMIT).map(project), truncated: found.length > RESULT_LIMIT }
 }
 
 export function searchEmployees(items, query) {
-  return results(items, query, (e, term) => matches(term, e.firstName, e.lastName),
-    (e) => ({ id: e.id, name: e.lastName + ', ' + e.firstName }))
+  const counts = new Map()
+  for (const employee of items.filter((e) => e.active === true)) {
+    const key = employeeNameKey(employee)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return results(items, query, (e, term) => matches(term, e.firstName, e.lastName), (e) => {
+    const name = e.lastName + ', ' + e.firstName
+    // Do not hand out an arbitrary selection ID for an indistinguishable name.
+    return counts.get(employeeNameKey(e)) > 1 ? { name, ambiguous: true } : { id: e.id, name }
+  })
 }
 
 export function searchArticles(items, query, size) {
@@ -96,26 +134,24 @@ export function searchArticles(items, query, size) {
 }
 
 // Pure request dispatcher; authentication always precedes database access.
-export async function dispatch({ method, path, authorization, idempotencyKey, contentType, body, rawSize }, digest, repository) {
+export async function dispatch({ method, path, authorization, idempotencyKey, contentType, body, rawSize }, digest, repository, reportError = () => {}) {
   try {
     if (!isAuthorized(authorization, digest)) throw new ApiError(401, 'unauthorized', 'Zugriff verweigert.')
     if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', 'Nur POST ist erlaubt.')
     if (!/^application\/json(?:\s*;|$)/i.test(contentType ?? '')) {
       throw new ApiError(415, 'unsupported_media_type', 'JSON erforderlich.')
     }
-    if (!Number.isSafeInteger(rawSize) || rawSize > 8192) {
+    if (!Number.isSafeInteger(rawSize) || rawSize < 0 || rawSize > 8192) {
       throw new ApiError(413, 'body_too_large', 'Anfrage zu groß.')
     }
     if (path === '/v1/employees/search') {
       objectWithKeys(body, ['query'])
-      const query = string(body.query, 2, 120, 'Suchbegriff')
-      if (!/[\p{L}\p{N}]/u.test(query)) throw new ApiError(400, 'invalid_input', 'Suchbegriff ist ungültig.')
+      const query = parseQuery(body.query)
       return { status: 200, body: searchEmployees(await repository.listActive('employees'), query) }
     }
     if (path === '/v1/articles/search') {
       objectWithKeys(body, ['query', 'size'])
-      const query = string(body.query, 2, 120, 'Suchbegriff')
-      if (!/[\p{L}\p{N}]/u.test(query)) throw new ApiError(400, 'invalid_input', 'Suchbegriff ist ungültig.')
+      const query = parseQuery(body.query)
       const size = body.size === undefined ? '' : string(body.size, 1, 32, 'Größe')
       return { status: 200, body: searchArticles(await repository.listActive('articles'), query, size) }
     }
@@ -130,7 +166,8 @@ export async function dispatch({ method, path, authorization, idempotencyKey, co
     throw new ApiError(404, 'not_found', 'Unbekannter Endpunkt.')
   } catch (error) {
     if (error instanceof ApiError) return { status: error.status, body: { error: error.code, message: error.message } }
-    // Never return or log raw requests, names, credentials or Firestore error contents.
+    // Log only whitelisted diagnostics, even if a logger itself fails.
+    try { reportError(safeErrorDetails(path, error)) } catch { /* fail closed */ }
     return { status: 500, body: { error: 'internal_error', message: 'Bestell-API vorübergehend nicht verfügbar.' } }
   }
 }

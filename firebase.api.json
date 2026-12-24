@@ -3,7 +3,36 @@
     "source": "functions",
     "codebase": "order-api",
     "runtime": "nodejs22",
-    "ignore": ["node_modules", ".git", "*.local", "test", "**/*.test.js"],
-    "predeploy": ["npm --prefix \"$RESOURCE_DIR\" test"]
+    "ignore": [
+      "node_modules",
+      ".git",
+      "*.local",
+      "test",
+      "**/*.test.js",
+      ".env*",
+      "**/.env*",
+      ".secret*",
+      "**/.secret*",
+      "*.pem",
+      "**/*.pem",
+      "*.key",
+      "**/*.key",
+      "service-account*.json",
+      "**/service-account*.json",
+      "*firebase-adminsdk*.json",
+      "**/*firebase-adminsdk*.json",
+      "**/credentials.json",
+      "**/serviceAccountKey.json",
+      "integration",
+      "credentials.json",
+      "serviceAccountKey.json",
+      "*.p12",
+      "**/*.p12",
+      "*.pfx",
+      "**/*.pfx"
+    ],
+    "predeploy": [
+      "npm --prefix \"$RESOURCE_DIR\" test"
+    ]
   }
 }

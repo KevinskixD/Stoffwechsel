@@ -1,5 +1,5 @@
 import { FieldValue } from 'firebase-admin/firestore'
-import { ApiError, buildOrder, sha256, viennaDate } from './api.js'
+import { ApiError, buildOrder, employeeNameKey, sha256, viennaDate } from './api.js'
 
 const MAX_ACTIVE = 1000
 const resultFor = (id, order, replayed) => ({
@@ -26,6 +26,7 @@ export function createRepository(db, clock = () => new Date()) {
       const employeeRef = db.collection('employees').doc(input.employeeId)
       const articleRef = db.collection('articles').doc(input.articleId)
       const statusQuery = db.collection('orderStatuses').where('active', '==', true)
+      const activeEmployees = db.collection('employees').where('active', '==', true).limit(MAX_ACTIVE + 1)
       const requestHash = sha256(JSON.stringify(input))
       const orderDate = viennaDate(clock())
 
@@ -40,6 +41,16 @@ export function createRepository(db, clock = () => new Date()) {
         }
 
         const [employee, article] = await tx.getAll(employeeRef, articleRef)
+        // Recheck ambiguity transactionally in case the catalog changed after search.
+        // Bound the query just as in listActive; fail closed rather than guess.
+        if (employee.exists && employee.data().active === true) {
+          const snapshot = await tx.get(activeEmployees)
+          if (snapshot.size > MAX_ACTIVE) throw new ApiError(503, 'catalog_too_large', 'Suchbestand überschreitet das unterstützte Limit.')
+          const key = employeeNameKey(employee.data())
+          if (snapshot.docs.some((doc) => doc.id !== input.employeeId && employeeNameKey(doc.data()) === key)) {
+            throw new ApiError(409, 'ambiguous_employee', 'Name ist nicht eindeutig. Bitte im bestehenden Formular zuordnen.')
+          }
+        }
         const statusSnapshot = await tx.get(statusQuery)
         const { order, changes, stockAfter } = buildOrder(
           input, employee.data(), article.data(),

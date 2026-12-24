@@ -19,6 +19,14 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '0.1.19',
+    date: '2026-12-24',
+    changes: [
+      { type: 'fix', text: 'Bestell-API: Uneindeutige Mitarbeitenden-Namen und zu kurze Suchbegriffe werden abgewiesen. Dienstkontokonfiguration, datensparsame Fehlerprotokollierung und Ausschluss von Schlüsseldateien wurden abgesichert.' },
+      { type: 'verbessert', text: 'Zusätzliche automatisierte Tests für Bestell-API, Lagerbestand und Schutz vor doppelter Bestellung. Die API ist weiterhin nicht produktiv aktiviert.' },
+    ],
+  },
+  {
     version: '0.1.18',
     date: '2026-12-24',
     changes: [

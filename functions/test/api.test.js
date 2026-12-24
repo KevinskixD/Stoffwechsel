@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildOrder, dispatch, isAuthorized, parseOrder, searchArticles, searchEmployees, sha256, viennaDate } from '../api.js'
+import { buildOrder, dispatch, isAuthorized, isDedicatedServiceAccount, parseOrder, searchArticles, searchEmployees, sha256, viennaDate } from '../api.js'
 
 const token = 'a'.repeat(64)
 const digest = sha256(token)
@@ -28,9 +28,9 @@ test('anonymous / malformed requests do not reach the repository', async () => {
   const repository = { createOrder() { assert.fail('database touched') } }
   for (const [patch, code] of [
     [{ authorization: '' }, 401], [{ method: 'GET' }, 405], [{ contentType: 'text/plain' }, 415],
-    [{ rawSize: 8193 }, 413], [{ body: { ...input, status: 'Bestellt' } }, 400],
+    [{ rawSize: 8193 }, 413], [{ rawSize: -1 }, 413], [{ body: { ...input, status: 'Bestellt' } }, 400],
     [{ body: { ...input, employeeId: '../private' } }, 400], [{ idempotencyKey: '' }, 400],
-    [{ path: '/v1/delete' }, 404], [{ body: { ...input, quantity: 0 } }, 400],
+    [{ body: { ...input, comment: 123 } }, 400], [{ body: { ...input, confirmNegativeStock: 'true' } }, 400], [{ path: '/v1/delete' }, 404], [{ body: { ...input, quantity: 0 } }, 400],
   ]) {
     assert.equal((await dispatch({ ...request, ...patch }, digest, repository)).status, code)
   }
@@ -80,4 +80,52 @@ test('authorized lookup and create request use only narrow repository methods', 
   }
   assert.equal((await dispatch({ ...request, path: '/v1/employees/search', body: { query: 'Max' } }, digest, repository)).body.results[0].name, 'Müller, Max')
   assert.equal((await dispatch(request, digest, repository)).status, 201)
+})
+
+test('identical and normalized duplicate names never expose a selectable ID', () => {
+  const other = { ...employee, id: 'two', lastName: 'Mueller', personnelNumber: 'private' }
+  const found = searchEmployees([employee, other], 'Max')
+  assert.deepEqual(found.results, [
+    { name: 'Müller, Max', ambiguous: true },
+    { name: 'Mueller, Max', ambiguous: true },
+  ])
+  assert.equal(searchEmployees([employee, { ...other, active: false }], 'Max').results[0].id, 'one')
+})
+
+test('search rejects punctuation and one-character query bypasses before reading data', async () => {
+  const repository = { listActive() { assert.fail('database touched') } }
+  for (const path of ['/v1/employees/search', '/v1/articles/search']) {
+    for (const query of ['a,', '(1)', 'a b', '?!', 'é-']) {
+      const result = await dispatch({ ...request, path, body: { query } }, digest, repository)
+      assert.equal(result.status, 400, query)
+    }
+  }
+})
+
+test('search and errors use narrow paths with sanitized diagnostic logging', async () => {
+  const repository = { async listActive(name) {
+    assert.equal(name, 'articles')
+    return [article]
+  } }
+  const response = await dispatch({ ...request, path: '/v1/articles/search', body: { query: 'Uniformpolo', size: 'XS' } }, digest, repository)
+  assert.equal(response.body.results[0].id, article.id)
+  const diagnostics = []
+  const sensitive = 'private name and token'
+  const broken = { async createOrder() { throw Object.assign(new Error(sensitive), { code: 14 }) } }
+  const failure = await dispatch(request, digest, broken, (entry) => diagnostics.push(entry))
+  assert.equal(failure.status, 500)
+  assert.deepEqual(diagnostics, [{ route: '/v1/orders', category: 'firestore', code: 14 }])
+  assert.equal(JSON.stringify(failure).includes(sensitive), false)
+  const arbitrary = { async createOrder() { throw Object.assign(new Error(sensitive), { code: sensitive }) } }
+  await dispatch(request, digest, arbitrary, (entry) => diagnostics.push(entry))
+  assert.deepEqual(diagnostics[1], { route: '/v1/orders', category: 'internal' })
+})
+
+test('only dedicated service-account email configuration is accepted', () => {
+  assert.equal(isDedicatedServiceAccount('stoffwechsel-order-api@demo-stoffwechsel.iam.gserviceaccount.com'), true)
+  for (const value of ['', undefined, 'default', '123-compute@developer.gserviceaccount.com',
+    'firebase-adminsdk-test@demo-stoffwechsel.iam.gserviceaccount.com',
+    'stoffwechsel-order-api@demo-stoffwechsel.iam.gserviceaccount.com.evil.example']) {
+    assert.equal(isDedicatedServiceAccount(value), false)
+  }
 })
