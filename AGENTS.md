@@ -173,7 +173,7 @@ deployment / credential rotation runbook.
   `npm ci --prefix functions --engine-strict`, `npm test --prefix functions`; integration testing
   uses only the `demo-stoffwechsel-order-api` emulator project per runbook.
 - Production requires Blaze, dedicated IAM/Secret configuration and explicit owner approval.
-  Deploy only with `firebase deploy --config firebase.api.json --only functions:orderApi --project uniformverwaltung-lieboch`.
+  Deploy only with `firebase deploy --config firebase.api.json --only functions:order-api:orderApi --project uniformverwaltung-lieboch`.
   Verify deployed runtime/account, restricted secret access, 401 without a valid token and a
   non-mutating authorized request before offering access. Never create real test orders without
   explicit approval. `minInstances: 0`, `maxInstances: 1`, concurrency 5, timeout 30s and memory

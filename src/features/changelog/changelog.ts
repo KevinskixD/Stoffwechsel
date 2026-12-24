@@ -19,6 +19,13 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '0.1.22',
+    date: '2026-12-24',
+    changes: [
+      { type: 'fix', text: 'Bestell-API: Deployment-Befehl auf den separaten Firebase-Codebase order-api abgestimmt; Dokumentation korrigiert.' },
+    ],
+  },
+  {
     version: '0.1.21',
     date: '2026-12-24',
     changes: [
