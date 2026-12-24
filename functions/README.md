@@ -21,7 +21,7 @@ Bei Bestellung zusätzlich einen eindeutigen `Idempotency-Key` als Header überg
 
 ## Lokale Tests
 
-`npm ci --prefix functions` und `npm test --prefix functions` (Node.js 22). Tests ersetzen Firestore durch Testdaten und berühren keine echten Mitarbeiter-/Bestelldaten. Zusätzlich existiert ein Integrationstest gegen den echten lokalen Firestore- und Functions-Emulator. Nie mit einem Produktivprojekt ausführen. In einem frischen, separaten Checkout (keine bestehenden lokalen Secrets überschreiben), Node 22 und Java-Version passend zur Firebase CLI nutzen:
+`npm ci --prefix functions` und `npm test --prefix functions` (Node.js 24 LTS, mindestens 24.12). Tests ersetzen Firestore durch Testdaten und berühren keine echten Mitarbeiter-/Bestelldaten. Zusätzlich existiert ein Integrationstest gegen den echten lokalen Firestore- und Functions-Emulator. Nie mit einem Produktivprojekt ausführen. In einem frischen, separaten Checkout (keine bestehenden lokalen Secrets überschreiben), Node 24 (mindestens 24.12) und Java-Version passend zur Firebase CLI nutzen:
 
 ```sh
 printf '%s\n' 'ORDER_API_SERVICE_ACCOUNT=stoffwechsel-order-api@demo-stoffwechsel-order-api.iam.gserviceaccount.com' > functions/.env.local

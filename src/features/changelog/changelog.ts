@@ -19,6 +19,13 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '0.1.20',
+    date: '2026-12-24',
+    changes: [
+      { type: 'fix', text: 'Bestell-API: Laufzeit auf Node.js 24 LTS abgestimmt, damit alle Firebase-Abhängigkeiten die unterstützte Node-Version verwenden. Strenge Versionsprüfung im API-CI.' },
+    ],
+  },
+  {
     version: '0.1.19',
     date: '2026-12-24',
     changes: [
