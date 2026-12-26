@@ -25,6 +25,7 @@ function fixture() {
         getAll: async (...refs) => refs.map(snap),
         get: async (query) => list(query.path),
         create: (ref, data) => writes.push(() => records.set(ref, data)),
+        set: (ref, data) => writes.push(() => records.set(ref, data)),
         update: (ref, data) => writes.push(() => records.set(ref, { ...records.get(ref), ...data })),
       })
       writes.forEach((write) => write())
@@ -82,4 +83,29 @@ test('duplicate active names reject even an explicitly supplied employee ID', as
   assert.equal(result.body.error, 'ambiguous_employee')
   assert.equal(records.size, 4)
   assert.equal(records.get('articles/polo').inventoryQuantity, 2)
+})
+
+test('tracks the configured minutes once per order, not on replay', async () => {
+  const { records, repository } = fixture()
+  records.set('timeTrackingSettings/default', { minutesPerOrder: 5 })
+  const first = await dispatch(request, digest, repository)
+  const id = first.body.orderId
+  const entry = records.get('timeEntries/order_' + id)
+  assert.equal(entry.minutes, 5)
+  assert.equal(entry.date, '2026-12-24')
+  assert.equal(entry.source, 'api')
+  assert.equal(entry.description, 'Bestell-API: Polo XS')
+  assert.deepEqual(entry.orderIds, [id])
+  records.set('timeTrackingSettings/default', { minutesPerOrder: 9 })
+  assert.equal((await dispatch(request, digest, repository)).status, 200)
+  assert.equal(records.get('timeEntries/order_' + id).minutes, 5)
+})
+
+test('a missing, zero or invalid minute value creates the order without a time entry', async () => {
+  for (const setting of [undefined, { minutesPerOrder: 0 }, { minutesPerOrder: -5 }, { minutesPerOrder: '5' }, {}]) {
+    const { records, repository } = fixture()
+    if (setting) records.set('timeTrackingSettings/default', setting)
+    assert.equal((await dispatch(request, digest, repository)).status, 201)
+    assert.ok(![...records.keys()].some((key) => key.startsWith('timeEntries/')))
+  }
 })

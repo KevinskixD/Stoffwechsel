@@ -26,6 +26,8 @@ import { ByDateRangeReportPage } from '../features/reports/ByDateRangeReportPage
 import { ByEmployeeReportPage } from '../features/reports/ByEmployeeReportPage'
 import { StarterKitOrderForm } from '../features/starterKit/StarterKitOrderForm'
 import { StarterKitSettingsPage } from '../features/starterKit/StarterKitSettingsPage'
+import { TimeTrackingPage } from '../features/timeTracking/TimeTrackingPage'
+import { TimeTrackingSettingsPage } from '../features/timeTracking/TimeTrackingSettingsPage'
 import { ImportWizard } from '../shared/import/ImportWizard'
 
 function Placeholder({ label }: { label: string }) {
@@ -62,6 +64,8 @@ export function AppRoutes() {
       <Route path="/reports/by-employee" element={<ByEmployeeReportPage />} />
       <Route path="/reports/by-date" element={<ByDateRangeReportPage />} />
 
+      <Route path="/time-tracking" element={<TimeTrackingPage />} />
+
       <Route path="/settings/order-statuses" element={<OrderStatusSettingsPage />} />
       <Route path="/settings/pickup-locations" element={<PickupLocationSettingsPage />} />
       <Route path="/settings/starter-kit" element={<StarterKitSettingsPage />} />
@@ -69,6 +73,7 @@ export function AppRoutes() {
       <Route path="/settings/loan-notifications" element={<LoanNotificationSettingsPage />} />
       <Route path="/settings/bestellformular" element={<BestellFormularSettingsPage />} />
       <Route path="/settings/order-list-buttons" element={<OrderListSettingsPage />} />
+      <Route path="/settings/time-tracking" element={<TimeTrackingSettingsPage />} />
       <Route path="/settings/backup" element={<BackupSettingsPage />} />
 
       <Route path="*" element={<Placeholder label="Seite nicht gefunden" />} />

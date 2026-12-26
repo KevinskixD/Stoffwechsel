@@ -8,8 +8,9 @@ import type { OrderListSettings } from './orderListSettings'
 import type { OrderStatus } from './orderStatus'
 import type { PickupLocation } from './pickupLocation'
 import type { StarterKitCategory } from './starterKit'
+import type { TimeEntry, TimeTrackingSettings } from './timeTracking'
 
-export const BACKUP_SCHEMA_VERSION = 2
+export const BACKUP_SCHEMA_VERSION = 3
 
 /**
  * A full point-in-time snapshot of every Firestore collection/document this app owns
@@ -29,11 +30,14 @@ export interface BackupData {
     orderHistory: OrderHistoryEntry[]
     pickupLocations: PickupLocation[]
     starterKitCategories: StarterKitCategory[]
+    /** Missing in backups before schema version 3. */
+    timeEntries?: TimeEntry[]
   }
   singletons: {
     notificationSettings: NotificationSettings | null
     bestellFormularSettings: BestellFormularSettings | null
     orderListSettings: OrderListSettings | null
+    timeTrackingSettings?: TimeTrackingSettings | null
   }
 }
 
@@ -45,6 +49,8 @@ export interface BackupSummary {
   orderHistory: number
   pickupLocations: number
   starterKitCategories: number
+  /** null if the backup predates time tracking. */
+  timeEntries: number | null
 }
 
 export function summarizeBackup(data: BackupData): BackupSummary {
@@ -56,5 +62,6 @@ export function summarizeBackup(data: BackupData): BackupSummary {
     orderHistory: data.collections.orderHistory.length,
     pickupLocations: data.collections.pickupLocations.length,
     starterKitCategories: data.collections.starterKitCategories.length,
+    timeEntries: data.collections.timeEntries?.length ?? null,
   }
 }

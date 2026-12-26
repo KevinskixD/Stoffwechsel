@@ -25,6 +25,7 @@ export function createRepository(db, clock = () => new Date()) {
       const historyRef = db.collection('orderHistory').doc(id)
       const employeeRef = db.collection('employees').doc(input.employeeId)
       const articleRef = db.collection('articles').doc(input.articleId)
+      const timeSettingsRef = db.collection('timeTrackingSettings').doc('default')
       const statusQuery = db.collection('orderStatuses').where('active', '==', true)
       const activeEmployees = db.collection('employees').where('active', '==', true).limit(MAX_ACTIVE + 1)
       const requestHash = sha256(JSON.stringify(input))
@@ -40,7 +41,7 @@ export function createRepository(db, clock = () => new Date()) {
           return resultFor(id, orderSnapshot.data(), true)
         }
 
-        const [employee, article] = await tx.getAll(employeeRef, articleRef)
+        const [employee, article, timeSettings] = await tx.getAll(employeeRef, articleRef, timeSettingsRef)
         // Recheck ambiguity transactionally in case the catalog changed after search.
         // Bound the query just as in listActive; fail closed rather than guess.
         if (employee.exists && employee.data().active === true) {
@@ -66,6 +67,15 @@ export function createRepository(db, clock = () => new Date()) {
         if (stockAfter !== null) tx.update(articleRef, {
           inventoryQuantity: stockAfter, updatedAt: FieldValue.serverTimestamp(),
         })
+        // Same ID scheme and fields as the web app (src/features/timeTracking/api.ts). A missing or
+        // invalid setting only skips tracking. set() so a leftover entry can never block the order.
+        const minutes = timeSettings.exists ? timeSettings.data().minutesPerOrder : 0
+        if (Number.isSafeInteger(minutes) && minutes > 0 && minutes <= 1440) {
+          tx.set(db.collection('timeEntries').doc('order_' + id), {
+            date: orderDate, minutes, source: 'api', description: 'Bestell-API: ' + order.articleName,
+            orderIds: [id], createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+          })
+        }
         return resultFor(id, order, false)
       })
     },

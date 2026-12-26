@@ -7,6 +7,7 @@ import { useOrders } from './hooks'
 import { useOrderStatuses } from '../orderStatuses/hooks'
 import { Autocomplete, type AutocompleteOption } from '../../shared/components/Autocomplete'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
+import { useToast } from '../../shared/components/ToastProvider'
 import { FormCard, FormField, formInputClass } from '../../shared/components/FormField'
 import { formatDateDe, todayISO } from '../../shared/utils/date'
 import { listPath } from '../../shared/hooks/useUrlFilters'
@@ -15,6 +16,7 @@ import { employeeDisplayName } from '../../types/employee'
 import { hasOrderStatusSemanticKey } from '../../types/orderStatus'
 import type { OrderInput } from '../../types/order'
 import { createOrder, getOrder, updateOrder } from './api'
+import { recordOrderTime, TIME_TRACKING_FAILED_MESSAGE } from '../timeTracking/api'
 
 interface FormState {
   employeeId: string
@@ -66,6 +68,7 @@ export function OrderForm() {
   const { id } = useParams()
   const isEdit = Boolean(id)
   const navigate = useNavigate()
+  const { showToast } = useToast()
 
   const { data: employees } = useEmployees(false)
   const { data: articles } = useArticles(false)
@@ -179,7 +182,10 @@ export function OrderForm() {
       if (isEdit && id) {
         await updateOrder(id, payload)
       } else {
-        await createOrder(payload)
+        const orderId = await createOrder(payload)
+        if (!payload.isLoanIssue && !(await recordOrderTime([{ id: orderId, articleName: payload.articleName }], 'order'))) {
+          showToast(TIME_TRACKING_FAILED_MESSAGE, 'error')
+        }
       }
       navigate(listPath('/orders'))
     } catch (err) {

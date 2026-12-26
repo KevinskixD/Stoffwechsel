@@ -64,6 +64,7 @@ test('real HTTP handler and Firestore: validation, concurrent replays, stock, au
     employee.set({ firstName: 'Demo', lastName: 'Muster', active: true }),
     article.set({ articleName: 'Testpolo', articleNumber: '000', size: 'XS', active: true, trackInventory: true, inventoryQuantity: 3 }),
     status.set({ name: 'Zu Bestellen', semanticKey: 'to_order', active: true }),
+    db.collection('timeTrackingSettings').doc('default').set({ minutesPerOrder: 5 }),
   ])
   assert.equal((await call('/v1/employees/search', { query: 'Demo' }, null, 'Bearer invalid')).status, 401)
   assert.equal((await call('/v1/employees/search', { query: 'D,' })).status, 400)
@@ -82,6 +83,8 @@ test('real HTTP handler and Firestore: validation, concurrent replays, stock, au
   assert.equal((await db.collection('orders').doc(orderId).get()).data().employeeId, employee.id)
   assert.equal((await db.collection('orderHistory').doc(orderId).get()).data().action, 'created')
   assert.equal((await call('/v1/orders', { ...body, quantity: 2 }, key)).status, 409)
+  assert.equal((await db.collection('timeEntries').doc('order_' + orderId).get()).data().minutes, 5)
+  assert.equal((await db.collection('timeEntries').get()).size, 1)
 
   // Two independent orders and a competing atomic stock decrement like the web app.
   const concurrent = await Promise.all([
