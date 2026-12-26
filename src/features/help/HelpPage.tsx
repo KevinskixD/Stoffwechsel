@@ -28,6 +28,15 @@ export function HelpPage() {
           In der Mitarbeiterliste siehst du pro Person die letzte Bestellung und den nächsten Anspruch (Bestelldatum
           + 4 Jahre). Umtausch-Bestellungen zählen nicht. Bestellst du früher, erscheint nur eine Warnung.
         </p>
+        <p>
+          <strong>Zeiterfassung:</strong> Unter „Einstellungen → Zeiterfassung“ legst du die Minuten pro
+          Erfassungsvorgang fest (0 = aus). Jede neue Bestellung, jeder Umtausch und jede Bestellung per Bestell-API
+          zählt einmal, eine Basisausrüstung ebenfalls nur einmal. Leihgaben und Excel-Importe zählen nicht
+          automatisch. Wird eine bereits erfasste Bestellung gelöscht,
+          bleibt ihre Zeit erhalten; vor der Übernahme gelöschte Bestellungen können nicht mehr nachgetragen werden. Unter „Zeiterfassung“ siehst du Monats- und
+          Jahressummen, trägst andere Tätigkeiten manuell ein, übernimmst ältere Bestellungen und exportierst die
+          Stundenliste als Excel. Automatische Einträge setzt du zum Ausschließen auf 0 Minuten.
+        </p>
       </div>
     </div>
   )

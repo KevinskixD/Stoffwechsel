@@ -44,6 +44,12 @@ service cloud.firestore {
     match /orderListSettings/{id} {
       allow read, write: if isAuthorized();
     }
+    match /timeEntries/{id} {
+      allow read, write: if isAuthorized();
+    }
+    match /timeTrackingSettings/{id} {
+      allow read, write: if isAuthorized();
+    }
     match /appMeta/{id} {
       allow read, write: if isAuthorized();
     }

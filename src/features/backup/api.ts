@@ -12,6 +12,7 @@ import { ORDER_LIST_SETTINGS_DOC_ID, type OrderListSettings } from '../../types/
 import type { OrderStatus } from '../../types/orderStatus'
 import type { PickupLocation } from '../../types/pickupLocation'
 import type { StarterKitCategory } from '../../types/starterKit'
+import { TIME_TRACKING_SETTINGS_DOC_ID, type TimeEntry, type TimeTrackingSettings } from '../../types/timeTracking'
 
 const BATCH_SIZE = 500
 
@@ -25,13 +26,14 @@ const COLLECTION_KEYS = [
   'starterKitCategories',
 ] as const
 
-function normalizeCollections(collections: unknown): BackupData['collections'] {
+function normalizeCollections(collections: unknown, schemaVersion: number): BackupData['collections'] {
   if (typeof collections !== 'object' || collections === null) {
     throw new Error('Datei ist kein gültiges Backup dieser Anwendung.')
   }
 
   const source = collections as Record<string, unknown>
-  if (COLLECTION_KEYS.some((key) => !Array.isArray(source[key]))) {
+  const hasTimeEntries = schemaVersion >= 3
+  if (COLLECTION_KEYS.some((key) => !Array.isArray(source[key])) || (hasTimeEntries && !Array.isArray(source.timeEntries))) {
     throw new Error('Datei ist kein gültiges Backup dieser Anwendung.')
   }
 
@@ -43,6 +45,7 @@ function normalizeCollections(collections: unknown): BackupData['collections'] {
     orderHistory: source.orderHistory as BackupData['collections']['orderHistory'],
     pickupLocations: source.pickupLocations as BackupData['collections']['pickupLocations'],
     starterKitCategories: source.starterKitCategories as BackupData['collections']['starterKitCategories'],
+    timeEntries: hasTimeEntries ? (source.timeEntries as BackupData['collections']['timeEntries']) : undefined,
   }
 }
 
@@ -70,7 +73,7 @@ async function fetchSingleton<T>(collectionName: string, docId: string): Promise
 }
 
 export async function exportBackupData(): Promise<BackupData> {
-  const [employees, articles, orderStatuses, orders, orderHistory, pickupLocations, starterKitCategories] =
+  const [employees, articles, orderStatuses, orders, orderHistory, pickupLocations, starterKitCategories, timeEntries] =
     await Promise.all([
       fetchCollection<Employee>('employees'),
       fetchCollection<Article>('articles'),
@@ -79,11 +82,13 @@ export async function exportBackupData(): Promise<BackupData> {
       fetchCollection<OrderHistoryEntry>('orderHistory'),
       fetchCollection<PickupLocation>('pickupLocations'),
       fetchCollection<StarterKitCategory>('starterKitCategories'),
+      fetchCollection<TimeEntry>('timeEntries'),
     ])
-  const [notificationSettings, bestellFormularSettings, orderListSettings] = await Promise.all([
+  const [notificationSettings, bestellFormularSettings, orderListSettings, timeTrackingSettings] = await Promise.all([
     fetchSingleton<NotificationSettings>('notificationSettings', NOTIFICATION_SETTINGS_DOC_ID),
     fetchSingleton<BestellFormularSettings>('bestellFormularSettings', BESTELL_FORMULAR_SETTINGS_DOC_ID),
     fetchSingleton<OrderListSettings>('orderListSettings', ORDER_LIST_SETTINGS_DOC_ID),
+    fetchSingleton<TimeTrackingSettings>('timeTrackingSettings', TIME_TRACKING_SETTINGS_DOC_ID),
   ])
 
   return {
@@ -97,8 +102,9 @@ export async function exportBackupData(): Promise<BackupData> {
       orderHistory,
       pickupLocations,
       starterKitCategories,
+      timeEntries,
     },
-    singletons: { notificationSettings, bestellFormularSettings, orderListSettings },
+    singletons: { notificationSettings, bestellFormularSettings, orderListSettings, timeTrackingSettings },
   }
 }
 
@@ -119,7 +125,7 @@ export async function parseBackupFile(file: File): Promise<BackupData> {
   if (
     typeof candidate !== 'object' ||
     candidate === null ||
-    (candidate.schemaVersion !== 1 && candidate.schemaVersion !== BACKUP_SCHEMA_VERSION) ||
+    (candidate.schemaVersion !== 1 && candidate.schemaVersion !== 2 && candidate.schemaVersion !== BACKUP_SCHEMA_VERSION) ||
     typeof candidate.exportedAt !== 'string' ||
     typeof candidate.singletons !== 'object' ||
     candidate.singletons === null
@@ -129,7 +135,7 @@ export async function parseBackupFile(file: File): Promise<BackupData> {
   return {
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: candidate.exportedAt,
-    collections: normalizeCollections(candidate.collections),
+    collections: normalizeCollections(candidate.collections, candidate.schemaVersion),
     singletons: candidate.singletons as BackupData['singletons'],
   }
 }
@@ -183,6 +189,8 @@ export const BACKUP_RESTORE_STEP_LABELS = [
   'Benachrichtigungseinstellungen',
   'Bestellformular-Einstellungen',
   'Aktionsbutton-Einstellungen',
+  'Zeiteinträge',
+  'Zeiterfassungs-Einstellungen',
 ] as const
 
 /**
@@ -203,6 +211,12 @@ export async function restoreBackupData(data: BackupData, onProgress?: (label: s
     () =>
       restoreSingleton('bestellFormularSettings', BESTELL_FORMULAR_SETTINGS_DOC_ID, data.singletons.bestellFormularSettings),
     () => restoreSingleton('orderListSettings', ORDER_LIST_SETTINGS_DOC_ID, data.singletons.orderListSettings),
+    // Older backups don't know time entries - keep the existing hours instead of wiping them.
+    async () => {
+      if (data.collections.timeEntries) await restoreCollection('timeEntries', data.collections.timeEntries)
+    },
+    () =>
+      restoreSingleton('timeTrackingSettings', TIME_TRACKING_SETTINGS_DOC_ID, data.singletons.timeTrackingSettings ?? null),
   ]
   for (let i = 0; i < steps.length; i++) {
     onProgress?.(BACKUP_RESTORE_STEP_LABELS[i])

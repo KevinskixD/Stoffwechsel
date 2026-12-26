@@ -271,7 +271,7 @@ export async function exchangeOrder(input: ExchangeOrderInput): Promise<string> 
   return newDocRef.id
 }
 
-export async function createOrder(input: OrderInput): Promise<void> {
+export async function createOrder(input: OrderInput): Promise<string> {
   const docRef = await addDoc(ordersCollection, {
     ...input,
     createdAt: serverTimestamp(),
@@ -285,6 +285,7 @@ export async function createOrder(input: OrderInput): Promise<void> {
     changes: buildCreatedChanges(input),
   })
   await adjustArticleInventory(input.articleId, -input.quantity)
+  return docRef.id
 }
 
 export async function updateOrder(id: string, input: OrderInput): Promise<void> {

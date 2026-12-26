@@ -128,7 +128,7 @@ was chosen over cursor pagination, while still keeping live `onSnapshot` updates
 account permitted to sign in. `src/firebase/converters.ts` has one generic `createConverter<T>()`
 used by every collection: it strips `id` on write (Firestore stores it as the doc ID) and hydrates
 `createdAt`/`updatedAt` Timestamps into `Date` on read. Every collection this app owns must be
-individually allow-listed in `firestore.rules` (currently 11 collections/singletons); all other
+individually allow-listed in `firestore.rules` (currently 13 collections/singletons); all other
 paths are denied by the top-level catch-all. `src/features/backup/api.ts` doubles as the
 authoritative list — it enumerates every collection/singleton for export/restore, so a newly added
 collection needs an entry there too, or it's silently excluded from backups.
@@ -216,6 +216,18 @@ the feature's `api.ts` (e.g. `updateEmployeeField`, `updateArticleDeductibleAmou
 `updateOrderQuantity`) rather than the full-object `update*` function — this follows the
 already-established `setXActive`/`renameX`/`updateOrderStatus` precedent. FK/select fields (e.g.
 Article's `pickupLocationId`) reuse the same idiom as an inline `<select>` instead of `EditableCell`.
+
+### Zeiterfassung (`src/features/timeTracking/`)
+
+Hour tracking for the yearly hour list. `timeTrackingSettings/default.minutesPerOrder` (0 = off) is
+copied into each `timeEntries` doc at creation, so changing it never alters old totals. One entry per
+entry *operation*, not per order: a starter-kit submit counts once; loan issues and the Excel import
+don't count. Automatic entries use the fixed ID `order_<first order id>` and list their `orderIds`, which
+is what keeps the backfill (`backfill.ts`/`backfillPlan.ts`) from double counting. Recording happens in
+the UI call sites (`OrderForm`, `StarterKitOrderForm`, `ExchangeOrderDialog`) and atomically in
+`functions/repository.js` — a new order-creation path must do one of these. A failed recording never
+fails the order. Deleting an order keeps its time; automatic entries are excluded by setting 0 minutes,
+not deleted. The export must not contain employee names.
 
 ### Order history (audit log)
 

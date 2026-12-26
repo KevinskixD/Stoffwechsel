@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Autocomplete, type AutocompleteOption } from '../../shared/components/Autocomplete'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { FormField, formInputClass } from '../../shared/components/FormField'
+import { useToast } from '../../shared/components/ToastProvider'
 import { todayISO } from '../../shared/utils/date'
 import { listPath } from '../../shared/hooks/useUrlFilters'
 import { articleDisplayLabel } from '../../types/article'
@@ -13,6 +14,7 @@ import { useArticles } from '../articles/hooks'
 import { useEmployees } from '../employees/hooks'
 import { useOrderStatuses } from '../orderStatuses/hooks'
 import { createOrder } from '../orders/api'
+import { recordOrderTime, TIME_TRACKING_FAILED_MESSAGE } from '../timeTracking/api'
 import { useStarterKitCategories } from './hooks'
 
 interface PendingLine {
@@ -27,6 +29,7 @@ interface PendingLine {
 
 export function StarterKitOrderForm() {
   const navigate = useNavigate()
+  const { showToast } = useToast()
   const { data: employees } = useEmployees(false)
   const { data: articles } = useArticles(true)
   const { data: statuses } = useOrderStatuses(false)
@@ -111,6 +114,9 @@ export function StarterKitOrderForm() {
 
   async function submitLines(lines: PendingLine[]) {
     setSaving(true)
+    // One submit is one tracked operation; loan issues don't count.
+    const counted: { id: string; articleName: string }[] = []
+    let failed = false
     try {
       for (const line of lines) {
         const payload: OrderInput = {
@@ -135,14 +141,17 @@ export function StarterKitOrderForm() {
           exchangedToOrderId: '',
           exchangedToArticleName: '',
         }
-        await createOrder(payload)
+        const orderId = await createOrder(payload)
+        if (!line.isLoanIssue) counted.push({ id: orderId, articleName: line.articleName })
       }
-      navigate(listPath('/orders'))
     } catch (err) {
+      failed = true
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setSaving(false)
     }
+    // Also after a partial failure: the orders created so far were still entered.
+    if (!(await recordOrderTime(counted, 'starter_kit'))) showToast(TIME_TRACKING_FAILED_MESSAGE, 'error')
+    setSaving(false)
+    if (!failed) navigate(listPath('/orders'))
   }
 
   async function handleSubmit(event: FormEvent) {

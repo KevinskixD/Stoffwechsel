@@ -13,6 +13,7 @@ const SUMMARY_LABELS: { key: keyof BackupSummary; label: string }[] = [
   { key: 'orderHistory', label: 'Verlaufseinträge' },
   { key: 'pickupLocations', label: 'Abholorte' },
   { key: 'starterKitCategories', label: 'Basisausrüstung-Kategorien' },
+  { key: 'timeEntries', label: 'Zeiteinträge' },
 ]
 
 function SummaryList({ summary }: { summary: BackupSummary }) {
@@ -21,7 +22,7 @@ function SummaryList({ summary }: { summary: BackupSummary }) {
       {SUMMARY_LABELS.map(({ key, label }) => (
         <li key={key} className="flex justify-between gap-3">
           <span>{label}</span>
-          <span className="font-semibold text-gray-900">{summary[key]}</span>
+          <span className="font-semibold text-gray-900">{summary[key] ?? 'nicht enthalten'}</span>
         </li>
       ))}
     </ul>
@@ -147,7 +148,9 @@ export function BackupSettingsPage() {
         title="Backup wiederherstellen?"
         message={
           pendingRestore
-            ? `Backup vom ${new Date(pendingRestore.exportedAt).toLocaleString('de-AT')} einspielen. Alle aktuellen Daten werden dabei unwiderruflich überschrieben.`
+            ? `Backup vom ${new Date(pendingRestore.exportedAt).toLocaleString('de-AT')} einspielen. Alle aktuellen Daten werden dabei unwiderruflich überschrieben.${
+                pendingRestore.collections.timeEntries ? '' : ' Zeiteinträge sind nicht enthalten und bleiben unverändert.'
+              }`
             : ''
         }
         confirmLabel={restoring ? 'Wird wiederhergestellt…' : 'Überschreiben & wiederherstellen'}

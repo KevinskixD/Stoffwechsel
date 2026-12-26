@@ -19,6 +19,15 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '0.1.23',
+    date: '2026-12-26',
+    changes: [
+      { type: 'neu', text: 'Zeiterfassung: fixer Minutenwert pro Erfassungsvorgang, Monats- und Jahressummen, manuelle Einträge, Übernahme bestehender Bestellungen und Stundenliste als Excel.' },
+      { type: 'hinweis', text: 'Die Erfassung startet erst, wenn unter Einstellungen → Zeiterfassung ein Minutenwert gesetzt ist.' },
+      { type: 'verbessert', text: 'Datensicherung enthält jetzt auch die Zeiteinträge und deren Einstellung.' },
+    ],
+  },
+  {
     version: '0.1.22',
     date: '2026-12-24',
     changes: [

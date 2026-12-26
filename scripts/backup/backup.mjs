@@ -20,7 +20,7 @@ import { Timestamp, getFirestore } from 'firebase-admin/firestore'
 
 // MUSS mit src/types/backup.ts (BACKUP_SCHEMA_VERSION) und COLLECTION_KEYS in
 // src/features/backup/api.ts übereinstimmen.
-const SCHEMA_VERSION = 2
+const SCHEMA_VERSION = 3
 const COLLECTIONS = [
   'employees',
   'articles',
@@ -29,8 +29,9 @@ const COLLECTIONS = [
   'orderHistory',
   'pickupLocations',
   'starterKitCategories',
+  'timeEntries',
 ]
-const SINGLETONS = ['notificationSettings', 'bestellFormularSettings', 'orderListSettings']
+const SINGLETONS = ['notificationSettings', 'bestellFormularSettings', 'orderListSettings', 'timeTrackingSettings']
 const SINGLETON_DOC_ID = 'default'
 // Interne Verwaltungs-Collection, bewusst nicht Teil von Backups.
 const IGNORED_COLLECTIONS = new Set(['appMeta'])

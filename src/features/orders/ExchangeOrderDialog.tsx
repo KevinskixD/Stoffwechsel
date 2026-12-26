@@ -2,11 +2,13 @@ import { Fragment, useState } from 'react'
 import { Autocomplete, type AutocompleteOption } from '../../shared/components/Autocomplete'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { formInputClass } from '../../shared/components/FormField'
+import { useToast } from '../../shared/components/ToastProvider'
 import { articleDisplayLabel } from '../../types/article'
 import type { Article } from '../../types/article'
 import type { Order } from '../../types/order'
 import { hasOrderStatusSemanticKey, type OrderStatus } from '../../types/orderStatus'
 import { exchangeOrder } from './api'
+import { recordOrderTime, TIME_TRACKING_FAILED_MESSAGE } from '../timeTracking/api'
 
 interface ExchangeOrderDialogProps {
   open: boolean
@@ -21,6 +23,7 @@ export function ExchangeOrderDialog({ open, order, articles, orderStatuses, onDo
   const [newArticleId, setNewArticleId] = useState('')
   const [newStatusId, setNewStatusId] = useState('')
   const [busy, setBusy] = useState(false)
+  const { showToast } = useToast()
   const [confirmNegativeStock, setConfirmNegativeStock] = useState(false)
 
   const activeStatuses = orderStatuses.filter((s) => s.active)
@@ -49,7 +52,7 @@ export function ExchangeOrderDialog({ open, order, articles, orderStatuses, onDo
     if (!selectedNewArticle || !selectedNewStatus || !exchangeStatus) return
     setBusy(true)
     try {
-      await exchangeOrder({
+      const newOrderId = await exchangeOrder({
         oldOrderId: currentOrder.id,
         newArticleId: selectedNewArticle.id,
         newArticleName: selectedNewArticle.articleName,
@@ -61,6 +64,9 @@ export function ExchangeOrderDialog({ open, order, articles, orderStatuses, onDo
         exchangeStatusId: exchangeStatus.id,
         exchangeStatusName: exchangeStatus.name,
       })
+      if (!(await recordOrderTime([{ id: newOrderId, articleName: selectedNewArticle.articleName }], 'exchange'))) {
+        showToast(TIME_TRACKING_FAILED_MESSAGE, 'error')
+      }
       reset()
       onDone()
     } finally {

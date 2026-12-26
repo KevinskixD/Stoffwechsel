@@ -7,10 +7,14 @@ export function formatDateDe(isoDate: string): string {
 
 /** Today as a `YYYY-MM-DD` string, suitable as a default value for `<input type="date">`. */
 export function todayISO(): string {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
+  return toISODate(new Date())
+}
+
+/** Local calendar date of a JS Date as `YYYY-MM-DD`. */
+export function toISODate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
 }
 
 /**

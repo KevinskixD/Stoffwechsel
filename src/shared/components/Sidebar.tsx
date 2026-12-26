@@ -7,6 +7,7 @@ import { useTheme, type ThemePreference } from '../hooks/useTheme'
 import {
   ArticleIcon,
   ChevronDownIcon,
+  ClockIcon,
   DashboardIcon,
   GearIcon,
   HelpIcon,
@@ -69,6 +70,7 @@ const NAV_ITEMS: NavItemDef[] = [
     Icon: ReportsIcon,
     match: (path) => path.startsWith('/reports'),
   },
+  { to: '/time-tracking', label: 'Zeiterfassung', Icon: ClockIcon, match: (path) => path === '/time-tracking' },
 ]
 
 const SETTINGS_ITEMS: NavItemDef[] = [
@@ -113,6 +115,12 @@ const SETTINGS_ITEMS: NavItemDef[] = [
     label: 'Aktionsbuttons',
     Icon: GearIcon,
     match: (path) => path === '/settings/order-list-buttons',
+  },
+  {
+    to: '/settings/time-tracking',
+    label: 'Zeiterfassung',
+    Icon: GearIcon,
+    match: (path) => path === '/settings/time-tracking',
   },
   {
     to: '/settings/backup',
